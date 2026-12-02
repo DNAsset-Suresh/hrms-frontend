@@ -109,13 +109,12 @@ function Accounts() {
 
       {link && <SetupLinkNotice url={link.setupUrl} note={link.delivery} />}
 
-      <div className="inline" style={{ marginBottom: '1rem', gap: '0.75rem', flexWrap: 'wrap' }}>
+      <div className="filters mb">
         <input
           type="search"
           placeholder="Search by name or email…"
           value={qStr}
           onChange={(e) => setQStr(e.target.value)}
-          style={{ minWidth: '220px' }}
         />
         <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
           <option value="">All roles</option>
@@ -401,7 +400,7 @@ function Data() {
           repeated headers, or CSVs. Sensitive identifiers (PAN, UAN, Bank Account) are masked in all exports.
         </p>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1rem', marginTop: '1rem' }}>
+        <div className="settings-grid">
           {[
             { id: 'employees', label: 'Employees Master', desc: 'Active & exited staff, roles, joining dates, masked PAN/UAN.' },
             { id: 'attendance', label: 'Attendance Records', desc: 'Punch in/out times, work modes, and daily statuses.' },
@@ -409,9 +408,9 @@ function Data() {
             { id: 'payroll', label: 'Payroll Adjustments', desc: 'Monthly bonuses, deductions, and salary adjustments.' },
             { id: 'expenses', label: 'Expense Claims', desc: 'Approved expenses with categories and INR amounts.' },
           ].map((m) => (
-            <div key={m.id} style={{ padding: '12px', border: '1px solid var(--border)', borderRadius: '6px', background: 'var(--card-bg, #181c24)' }}>
-              <b style={{ display: 'block', marginBottom: '4px' }}>{m.label}</b>
-              <p className="sm muted" style={{ marginBottom: '10px' }}>{m.desc}</p>
+            <div key={m.id} className="settings-box">
+              <b>{m.label}</b>
+              <p className="sm muted">{m.desc}</p>
               <div className="inline" style={{ gap: '6px' }}>
                 <button
                   className="btn sm"
@@ -504,7 +503,7 @@ function Data() {
 
         {/* Step 3: Sheet/Page Selection & Column Mapping */}
         {extractData && (
-          <div style={{ margin: '1.5rem 0', padding: '16px', border: '1px solid var(--border)', borderRadius: '6px' }}>
+          <div className="settings-panel">
             <h4 style={{ margin: '0 0 12px 0' }}>3. Field mapping ({extractData.moduleSpec?.name})</h4>
 
             {extractData.sheetsOrPages.length > 1 && (
@@ -526,7 +525,7 @@ function Data() {
               Map destination HRMS fields to the columns extracted from your file. Required fields are marked with (*).
             </p>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem', margin: '1rem 0' }}>
+            <div className="settings-grid">
               {extractData.moduleSpec?.fields?.map((f: any) => (
                 <div key={f.key} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   <label className="sm" style={{ fontWeight: f.req ? 'bold' : 'normal' }}>
@@ -563,7 +562,7 @@ function Data() {
 
         {/* Step 4: Preview & Analysis Report */}
         {previewResult && (
-          <div style={{ margin: '1.5rem 0', padding: '16px', border: '1px solid var(--border)', borderRadius: '6px', background: 'var(--bg-subtle, rgba(255,255,255,0.02))' }}>
+          <div className="settings-panel">
             <h4 style={{ margin: '0 0 12px 0' }}>4. Import preview & analysis</h4>
 
             <div className="inline" style={{ gap: '1.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>

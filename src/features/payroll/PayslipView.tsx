@@ -8,33 +8,33 @@ export function PayslipView({ line, company }: { line: any; company?: string }) 
     <div className="slip" id="payslip">
       <div className="slip-h">
         <div><b style={{ fontFamily: 'var(--f-display)', fontSize: '1.4rem' }}>{company || 'DNAsset'}</b><div className="sm muted">Payslip for {fmonth(line.period)}</div></div>
-        <div className="sm" style={{ textAlign: 'right' }}>{s.name} · <span className="mono">{s.code}</span><br />{s.designation}, {s.dept}</div>
+        <div className="sm slip-emp">{s.name} · <span className="mono">{s.code}</span><br />{s.designation}, {s.dept}</div>
       </div>
       <div className="slip-cols">
-        <table><tbody>
+        <div className="tbl-wrap"><table><tbody>
           <tr><td>Days in month</td><td className="num">{line.daysInPeriod}</td></tr>
           <tr><td>Employed days</td><td className="num">{line.eligibleDays}</td></tr>
           <tr><td>LOP days</td><td className="num">{line.lopDays}</td></tr>
           <tr><td>Paid days</td><td className="num">{line.paidDays}</td></tr>
-        </tbody></table>
-        <table><tbody>
+        </tbody></table></div>
+        <div className="tbl-wrap"><table><tbody>
           <tr><td>PAN</td><td className="num mono">{s.pan || '—'}</td></tr>
           <tr><td>UAN</td><td className="num mono">{s.uan || '—'}</td></tr>
           <tr><td>Bank account</td><td className="num mono">{s.bankAccount || '—'}</td></tr>
           <tr><td>Work state</td><td className="num">{s.state}</td></tr>
-        </tbody></table>
+        </tbody></table></div>
       </div>
       <div className="slip-cols">
-        <table><thead><tr><th>Earnings</th><th className="num">₹</th></tr></thead><tbody>
+        <div className="tbl-wrap"><table><thead><tr><th>Earnings</th><th className="num">₹</th></tr></thead><tbody>
           {earn.map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{inr(v)}</td></tr>)}
           {line.reimbursementPaise > 0 && <tr><td>Reimbursements</td><td className="num">{inr(line.reimbursementPaise)}</td></tr>}
           {line.earnings.adjustment ? <tr><td>Adjustment (arrears / recovery)</td><td className="num">{inr(line.earnings.adjustment)}</td></tr> : null}
           <tr className="tot"><td>Gross earnings</td><td className="num">{inr(line.grossPaise + line.reimbursementPaise + (line.earnings.adjustment || 0))}</td></tr>
-        </tbody></table>
-        <table><thead><tr><th>Deductions</th><th className="num">₹</th></tr></thead><tbody>
+        </tbody></table></div>
+        <div className="tbl-wrap"><table><thead><tr><th>Deductions</th><th className="num">₹</th></tr></thead><tbody>
           {ded.map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{inr(v)}</td></tr>)}
           <tr className="tot"><td>Total deductions</td><td className="num">{inr(line.totalDeductionsPaise)}</td></tr>
-        </tbody></table>
+        </tbody></table></div>
       </div>
       <div className="net"><span>Net pay</span><b>{inr(line.netPaise)}</b><span className="sm">Rupees {words(line.netPaise)} only</span></div>
       <p className="sm muted">Employer contributions (not deducted): EPF {inr(line.employer.epf)}, EPS {inr(line.employer.eps)}, ESI {inr(line.employer.esi)}. Computer-generated from locked payroll; identifiers masked.</p>

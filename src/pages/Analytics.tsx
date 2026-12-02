@@ -22,11 +22,13 @@ export function Analytics() {
               <Card title="Annual CTC by department"><HBars data={d.costByDept} fmt={(v) => inr(v)} /></Card>
               <Card title="Recruitment funnel (all candidates)"><HBars data={d.funnel.map((f: any) => [f.stage, f.count])} /></Card>
               <Card title="Attendance trend, last 14 working days">
-                <div className="vbars" aria-label="Attendance percentage by day">
-                  {d.attendanceTrend.map((t: any) => {
-                    const pct = t.headcount ? Math.round((t.present / t.headcount) * 100) : 0;
-                    return <div className="vb" key={t.date} title={`${fdate(t.date)}: ${t.present}/${t.headcount}`}><span>{pct}%</span><i style={{ height: `${pct}px` }} /><span>{t.date.slice(8)}</span></div>;
-                  })}
+                <div className="vbars-wrap">
+                  <div className="vbars" aria-label="Attendance percentage by day">
+                    {d.attendanceTrend.map((t: any) => {
+                      const pct = t.headcount ? Math.round((t.present / t.headcount) * 100) : 0;
+                      return <div className="vb" key={t.date} title={`${fdate(t.date)}: ${t.present}/${t.headcount}`}><span>{pct}%</span><i style={{ height: `${pct}px` }} /><span>{t.date.slice(8)}</span></div>;
+                    })}
+                  </div>
                 </div>
               </Card>
               <Card title="Joiners and exits, last 6 months">

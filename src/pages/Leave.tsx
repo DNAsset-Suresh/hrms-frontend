@@ -18,22 +18,24 @@ function Calendar() {
     <Card title="Leave calendar" actions={<div className="inline"><button className="btn sm" onClick={() => setM(shiftMonth(m, -1))} aria-label="Previous month">‹</button>{fmonth(m)}<button className="btn sm" onClick={() => setM(shiftMonth(m, 1))} aria-label="Next month">›</button></div>}>
       <Async q={q}>
         {(d) => (
-          <div className="cal">
-            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((x) => <div className="h" key={x}>{x}</div>)}
-            {Array.from({ length: lead }).map((_, i) => <div key={'x' + i} />)}
-            {Array.from({ length: days }).map((_, i) => {
-              const date = `${m}-${String(i + 1).padStart(2, '0')}`;
-              const wd = new Date(date + 'T00:00:00Z').getUTCDay();
-              const hol = d.holidays.find((h: any) => h.date === date);
-              const ls = d.leaves.filter((l: any) => l.from <= date && l.to >= date);
-              return (
-                <div key={date} className={`d ${wd === 0 || wd === 6 || hol ? 'off' : ''}`}>
-                  <b>{i + 1}</b>
-                  {hol && <span className="chip info">{hol.name}</span>}
-                  {ls.map((l: any) => <span key={l._id} className={`chip ${l.status === 'Approved' ? 'good' : 'warn'}`} title={`${l.employeeId?.name} · ${l.type} · ${l.status}`}>{l.employeeId?.name?.split(' ')[0]} {l.type}</span>)}
-                </div>
-              );
-            })}
+          <div className="cal-wrap">
+            <div className="cal">
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((x) => <div className="h" key={x}>{x}</div>)}
+              {Array.from({ length: lead }).map((_, i) => <div key={'x' + i} />)}
+              {Array.from({ length: days }).map((_, i) => {
+                const date = `${m}-${String(i + 1).padStart(2, '0')}`;
+                const wd = new Date(date + 'T00:00:00Z').getUTCDay();
+                const hol = d.holidays.find((h: any) => h.date === date);
+                const ls = d.leaves.filter((l: any) => l.from <= date && l.to >= date);
+                return (
+                  <div key={date} className={`d ${wd === 0 || wd === 6 || hol ? 'off' : ''}`}>
+                    <b>{i + 1}</b>
+                    {hol && <span className="chip info">{hol.name}</span>}
+                    {ls.map((l: any) => <span key={l._id} className={`chip ${l.status === 'Approved' ? 'good' : 'warn'}`} title={`${l.employeeId?.name} · ${l.type} · ${l.status}`}>{l.employeeId?.name?.split(' ')[0]} {l.type}</span>)}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </Async>

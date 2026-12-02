@@ -129,7 +129,7 @@ export function Layout() {
               <path d="M119 58c0-9 6.7-15 15-15s15 6 15 15" stroke="currentColor" strokeOpacity="0.35" strokeWidth="1.4" />
             </svg>
           </div>
-          <div className="side-foot">Smart People Management · IST</div>
+
         </div>
       </aside>
       <div className="scrim" onClick={() => setOpen(false)} />
