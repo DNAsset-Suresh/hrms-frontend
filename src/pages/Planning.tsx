@@ -9,7 +9,7 @@ export function Planning() {
   const [dlg, open, close] = useDialog<any>();
   return (
     <>
-      <PageHead title="Workforce planning" desc="Compare each department's target headcount and annual budget with current people, cost and open positions." />
+      <PageHead title="Workforce planning" />
       <Async q={q}>
         {(d) => {
           const t = d.rows.reduce((a: any, r: any) => ({ hc: a.hc + r.headcount, target: a.target + (r.targetHeadcount ?? 0), cost: a.cost + r.costPaise, budget: a.budget + (r.budgetPaise ?? 0), open: a.open + r.openPositions }), { hc: 0, target: 0, cost: 0, budget: 0, open: 0 });

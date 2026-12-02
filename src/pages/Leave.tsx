@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Async, Card, Confirm, FormModal, PageHead, Pill, Table, Tabs } from '../components/ui';
 import { Balances, LEAVE_TYPES } from '../features/leave/LeaveBalances';
 import { useMe } from '../hooks/auth';
@@ -50,6 +51,13 @@ export function Leave() {
   const hols = useGet<any>(tab === 'holidays' ? `/holidays?year=${year}` : null);
   const act = useAction();
   const [dlg, open, close] = useDialog<any>();
+  const [sp, setSp] = useSearchParams();
+  useEffect(() => {
+    if (sp.get('apply') === '1' && me.employee) {
+      open({ kind: 'apply' });
+      setSp({}, { replace: true });
+    }
+  }, [sp, setSp, me.employee, open]);
   const tabs: ['mine' | 'team' | 'calendar' | 'holidays', string][] = [];
   if (me.employee) tabs.push(['mine', 'My leave']);
   if (role !== 'employee') tabs.push(['team', role === 'hr' ? 'All requests' : 'Team requests']);
@@ -76,7 +84,7 @@ export function Leave() {
   ];
   return (
     <>
-      <PageHead title="Leave" desc="Entitlements run per calendar year. Weekends and holidays are excluded. Pending and approved requests both reserve balance." actions={me.employee && <button className="btn primary" onClick={() => open({ kind: 'apply' })}>Apply for leave</button>} />
+      <PageHead title="Leave" actions={me.employee && <button className="btn primary" onClick={() => open({ kind: 'apply' })}>Apply for leave</button>} />
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === 'mine' && (
         <>

@@ -1,9 +1,20 @@
-import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth, useMe } from '../hooks/auth';
 import { useGet } from '../hooks/data';
-import { ROLE_LABEL } from '../services/format';
-import logo from '../assets/dnasset-logo.png';
+import { initials, ROLE_LABEL, safeDisplayName } from '../services/format';
+import logo from '../assets/dnasset-logo-white.png';
+import {
+  ChevronDownIcon,
+  HelpCircleIcon,
+  LogOutIcon,
+  MenuIcon,
+  MoonIcon,
+  NavIcon,
+  SettingsIcon,
+  SunIcon,
+  UserCircleIcon,
+} from './Icons';
 
 import type { Role } from '../types';
 const ALL: Role[] = ['hr', 'manager', 'employee'];
@@ -20,9 +31,18 @@ export const NAV: ([string] | [string, string, Role[], boolean?])[] = [
   ['System'], ['/audit', 'Audit log', HR], ['/settings', 'Settings & data', HR], ['/help', 'Help & acceptance tests', ALL],
 ];
 
-function applyTheme(t: string) {
-  if (t === 'system') document.documentElement.removeAttribute('data-theme');
-  else document.documentElement.setAttribute('data-theme', t);
+type Theme = 'light' | 'dark';
+
+function resolveInitialTheme(): Theme {
+  try {
+    const saved = localStorage.getItem('hrms-theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch { /* preference only */ }
+  return 'dark';
+}
+
+function applyTheme(t: Theme) {
+  document.documentElement.setAttribute('data-theme', t);
 }
 
 export function Layout() {
@@ -30,28 +50,52 @@ export function Layout() {
   const { logout } = useAuth();
   const loc = useLocation();
   const [open, setOpen] = useState(false);
-  const [theme, setTheme] = useState(() => {
-    try { return localStorage.getItem('hrms-theme') || 'system'; } catch { return 'system'; }
-  });
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [theme, setTheme] = useState<Theme>(resolveInitialTheme);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     applyTheme(theme);
     try { localStorage.setItem('hrms-theme', theme); } catch { /* preference only */ }
   }, [theme]);
-  useEffect(() => setOpen(false), [loc.pathname]);
+
+  useEffect(() => {
+    setOpen(false);
+    setMenuOpen(false);
+  }, [loc.pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+
   const approvals = useGet<{ items: any[] }>(me.user.role !== 'employee' ? '/approvals' : null);
   const role = me.user.role;
-  const name = me.employee?.name || me.user.displayName;
-  const ini = name.split(' ').map((w) => w[0]).slice(0, 2).join('');
+  const rawName = me.employee?.name || me.user.displayName;
+  const name = safeDisplayName(rawName, role);
+  const ini = initials(rawName, role);
   const current = NAV.find((n) => n.length > 1 && (n[0] === loc.pathname || (n[0] !== '/' && loc.pathname.startsWith(n[0] + '/'))));
   let group = '';
+
   return (
     <div className={`layout ${open ? 'nav-open' : ''}`}>
       <a className="skip" href="#content">Skip to content</a>
       <aside className="side" aria-label="Modules">
-        <div className="brand">
-          <span className="logo-plate"><img src={logo} alt="DNAsset" /></span>
+        <Link className="brand" to="/" aria-label="Go to home page">
+          <img className="brand-logo" src={logo} alt="DNAsset" />
           <small>People &amp; HR</small>
-        </div>
+        </Link>
         <nav>
           {NAV.map((n) => {
             if (n.length === 1) { group = n[0]; return null; }
@@ -63,35 +107,111 @@ export function Layout() {
               <div key={path} style={{ display: 'contents' }}>
                 {g && <div className="nav-g">{g}</div>}
                 <NavLink to={path} end={path === '/'} className={({ isActive }) => `nav-i ${isActive ? 'on' : ''}`}>
-                  {label}
+                  <span className="nav-l">
+                    <NavIcon path={path} size={16} />
+                    <span>{label}</span>
+                  </span>
                   {pend > 0 && <span className="badge" aria-label={`${pend} pending`}>{pend}</span>}
                 </NavLink>
               </div>
             );
           })}
         </nav>
-        <div className="side-foot">Data is stored in MongoDB Atlas · times in IST</div>
+        <div className="side-bottom">
+          <div className="side-art" aria-hidden="true">
+            <svg viewBox="0 0 180 68" fill="none">
+              <path d="M12 58h156" stroke="currentColor" strokeOpacity="0.22" strokeWidth="1" />
+              <circle cx="46" cy="28" r="8" stroke="currentColor" strokeOpacity="0.35" strokeWidth="1.4" />
+              <path d="M31 58c0-9 6.7-15 15-15s15 6 15 15" stroke="currentColor" strokeOpacity="0.35" strokeWidth="1.4" />
+              <circle cx="90" cy="24" r="9.5" stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.5" />
+              <path d="M72 58c0-10.5 8-17 18-17s18 6.5 18 17" stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.5" />
+              <circle cx="134" cy="28" r="8" stroke="currentColor" strokeOpacity="0.35" strokeWidth="1.4" />
+              <path d="M119 58c0-9 6.7-15 15-15s15 6 15 15" stroke="currentColor" strokeOpacity="0.35" strokeWidth="1.4" />
+            </svg>
+          </div>
+          <div className="side-foot">Smart People Management · IST</div>
+        </div>
       </aside>
       <div className="scrim" onClick={() => setOpen(false)} />
       <div className="main">
         <header className="top">
-          <button type="button" className="icon-btn menu" onClick={() => setOpen((o) => !o)} aria-label="Open menu" aria-expanded={open}>☰</button>
-          <div className="crumb">{current ? current[1] : ''}</div>
-          <span className="spacer" />
-          <label className="sr-only" htmlFor="theme">Theme</label>
-          <select id="theme" className="theme-btn" value={theme} onChange={(e) => setTheme(e.target.value)}>
-            <option value="system">Auto theme</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-          <div className="who">
-            <span className="avatar" aria-hidden>{ini}</span>
-            <div>
-              <b>{name}</b>
-              <small>{ROLE_LABEL[role]}{me.employee ? ` · ${me.employee.code}` : ''}</small>
-            </div>
+          <button
+            type="button"
+            className="icon-btn menu"
+            onClick={() => setOpen((o) => !o)}
+            aria-label="Open menu"
+            aria-expanded={open}
+          >
+            <MenuIcon size={19} />
+          </button>
+          <div className="crumb">
+            <span className="crumb-dot" aria-hidden="true" />
+            <span>{current ? current[1] : 'DNAsset HRMS'}</span>
           </div>
-          <button type="button" className="btn sm" onClick={logout}>Sign out</button>
+          <span className="spacer" />
+          <button
+            type="button"
+            className="btn sm theme-btn"
+            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-pressed={theme === 'dark'}
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {theme === 'dark' ? <MoonIcon size={14} /> : <SunIcon size={14} />}
+            <span>{theme === 'dark' ? 'Dark' : 'Light'}</span>
+          </button>
+          <div className="user-wrap" ref={userMenuRef}>
+            <button
+              type="button"
+              className="user-btn"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              aria-label="User account menu"
+            >
+              <span className="avatar" aria-hidden="true">{ini}</span>
+              <span className="who-txt">
+                <b>{name}</b>
+                <small>{ROLE_LABEL[role]}{me.employee ? ` · ${me.employee.code}` : ''}</small>
+              </span>
+              <ChevronDownIcon size={14} className={`user-chev ${menuOpen ? 'open' : ''}`} />
+            </button>
+            {menuOpen && (
+              <div className="user-menu" role="menu">
+                <div className="user-menu-head">
+                  <b>{name}</b>
+                  <small>{me.user.email}</small>
+                  <span className="user-role-tag">{ROLE_LABEL[role]}{me.employee ? ` · ${me.employee.code}` : ''}</span>
+                </div>
+                {me.employee && (
+                  <Link className="user-menu-item" to="/me" role="menuitem" onClick={() => setMenuOpen(false)}>
+                    <UserCircleIcon size={15} />
+                    <span>My workspace</span>
+                  </Link>
+                )}
+                {role === 'hr' && (
+                  <Link className="user-menu-item" to="/settings" role="menuitem" onClick={() => setMenuOpen(false)}>
+                    <SettingsIcon size={15} />
+                    <span>Settings &amp; data</span>
+                  </Link>
+                )}
+                <Link className="user-menu-item" to="/help" role="menuitem" onClick={() => setMenuOpen(false)}>
+                  <HelpCircleIcon size={15} />
+                  <span>Help &amp; acceptance tests</span>
+                </Link>
+                <div className="user-menu-sep" />
+                <button
+                  type="button"
+                  className="user-menu-item"
+                  role="menuitem"
+                  onClick={() => { setMenuOpen(false); logout(); }}
+                >
+                  <LogOutIcon size={15} />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            )}
+          </div>
         </header>
         <main className="content" id="content" tabIndex={-1}>
           <Outlet />

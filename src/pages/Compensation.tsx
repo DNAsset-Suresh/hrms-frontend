@@ -79,7 +79,7 @@ function Revisions() {
   return (
     <>
       <Card title="Salary revisions" actions={<button className="btn sm primary" onClick={() => open({})}>Add revision</button>}>
-        <p className="sm muted">Revisions are effective-dated and must be added in date order. Payroll prorates across the change day by day. A revision cannot fall inside a locked payroll period; pay arrears with a payroll adjustment instead.</p>
+
         <Async q={q}>
           {(d) => <Table rows={d.items} empty="No revisions yet." cols={[{ h: 'Employee', f: (r: any) => <button className="link" onClick={() => setView(r.employeeId?._id)}>{r.employeeId?.name} <span className="muted sm">{r.employeeId?.code}</span></button> }, { h: 'Effective', f: (r: any) => fdate(r.effectiveFrom) }, { h: 'Previous CTC', f: (r: any) => inr(r.previousCtcPaise), num: true }, { h: 'New CTC', f: (r: any) => inr(r.ctcPaise), num: true }, { h: 'Change', f: (r: any) => (r.previousCtcPaise ? `${(((r.ctcPaise - r.previousCtcPaise) / r.previousCtcPaise) * 100).toFixed(1)}%` : '—'), num: true }, { h: 'Reason', k: 'reason' }]} />}
         </Async>
@@ -108,7 +108,7 @@ export function Compensation() {
   const [tab, setTab] = useState<Tab>(tabs[0][0]);
   return (
     <>
-      <PageHead title="Compensation & benefits" desc="Pay details are visible only to HR and to the employee themselves." />
+      <PageHead title="Compensation & benefits" />
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === 'mine' && me.employee && <MyPay id={me.employee.id} />}
       {tab === 'revisions' && <Revisions />}

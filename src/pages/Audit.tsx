@@ -11,7 +11,7 @@ export function Audit() {
   const set = (k: string, v: string) => { setF({ ...f, [k]: v }); setPage(1); };
   return (
     <>
-      <PageHead title="Audit trail" desc="Who did what and when. Sensitive values are never written to the audit log." />
+      <PageHead title="Audit trail" />
       <Card title="Events" actions={
         <div className="filters">
           <label className="sr-only" htmlFor="au-q">Search</label><input id="au-q" placeholder="Action, person or record" value={f.q} onChange={(e) => set('q', e.target.value)} />

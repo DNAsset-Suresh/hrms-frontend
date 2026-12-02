@@ -142,7 +142,7 @@ export function Payroll() {
   if (me.employee) tabs.push(['mine', 'My payslips']);
   return (
     <>
-      <PageHead title="Payroll" desc={hr ? 'Calculate a draft, review warnings, then lock. Eligibility follows joining and leaving dates in the period, not today’s status.' : 'Your payslips from locked payroll.'} />
+      <PageHead title="Payroll" desc={hr ? '' : 'Your payslips from locked payroll.'} />
       {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
       {tab === 'runs' && hr && (
         <>

@@ -22,6 +22,51 @@ export function shiftMonth(m: string, k: number) {
   return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
 }
 export const ROLE_LABEL: Record<string, string> = { hr: 'HR admin', manager: 'Manager', employee: 'Employee' };
+
+const ROLE_FALLBACK_NAME: Record<string, string> = {
+  hr: 'HR Admin',
+  manager: 'Manager',
+  employee: 'Employee',
+};
+
+/** Cleans display names (guards against stray backslashes or punctuation-only values). */
+export function safeDisplayName(raw?: string | null, role?: string) {
+  const cleaned = String(raw || '')
+    .replace(/[\\/]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned || !/[a-zA-Z0-9]/.test(cleaned)) return ROLE_FALLBACK_NAME[role || ''] || 'User';
+  return cleaned;
+}
+
+export function greetingName(raw?: string | null, role?: string) {
+  const name = safeDisplayName(raw, role);
+  if (/^HR\s+Admin/i.test(name)) return 'HR Admin';
+  return name.split(' ')[0];
+}
+
+export function initials(raw?: string | null, role?: string) {
+  const name = safeDisplayName(raw, role);
+  const parts = name.split(' ').filter((w) => /[a-zA-Z0-9]/.test(w));
+  const out = parts
+    .map((w) => w.replace(/[^a-zA-Z0-9]/g, '')[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+  return out || 'HR';
+}
+
+export function todayFormattedIST() {
+  return new Date().toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    weekday: 'long',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 export function addDaysIso(d: string, n: number) {
   const t = new Date(d + 'T00:00:00Z');
   t.setUTCDate(t.getUTCDate() + n);

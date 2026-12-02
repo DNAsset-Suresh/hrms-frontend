@@ -1618,8 +1618,8 @@ function OfferEditor({ id, onClose }: { id: string; onClose: () => void }) {
             confirm === 'Sent'
               ? 'Mark the offer letter as sent manually. The letter will be locked from further edits.'
               : confirm === 'Declined'
-              ? 'The candidate will move to Rejected.'
-              : `Record that the offer was ${confirm.toLowerCase()}.`
+                ? 'The candidate will move to Rejected.'
+                : `Record that the offer was ${confirm.toLowerCase()}.`
           }
           onConfirm={() =>
             act(
@@ -1675,9 +1675,7 @@ function Offers() {
         </button>
       }
     >
-      <p className="sm muted" style={{ marginBottom: 14 }}>
-        Formal offer letters generated from templates. AI polishing is optional, maintains every version, and is rejected if protected facts change.
-      </p>
+
 
       <div className="filters" style={{ marginBottom: 16 }}>
         <input
@@ -1831,7 +1829,7 @@ export function Recruitment() {
     <>
       <PageHead
         title="Recruitment"
-        desc="Job requisitions, candidate pipeline, and formal offer letters. Atomic hiring prevents duplicate hires and overfilling openings."
+
         actions={
           <div className="inline" style={{ gap: 8, flexWrap: 'wrap' }}>
             <span className="pill info" style={{ fontSize: '0.8rem' }}>

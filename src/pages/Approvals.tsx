@@ -14,7 +14,7 @@ export function Approvals() {
   const approve = (r: any) => (r.kind === 'resignation' ? open({ kind: 'resign', r }) : act(() => post(`${PATH[r.kind]}/${r.id}/approve`), 'Approved'));
   return (
     <>
-      <PageHead title="Approvals" desc="Leave, expenses, attendance corrections and resignations you can decide. Your own requests never appear here." />
+      <PageHead title="Approvals" desc="" />
       <Tabs tabs={[['Pending', 'Pending'], ['Decided', 'Recently decided']]} value={tab} onChange={setTab} />
       <Async q={q}>
         {(d) => (

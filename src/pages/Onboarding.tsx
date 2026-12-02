@@ -21,7 +21,7 @@ export function Onboarding() {
   const [showDone, setShowDone] = useState(false);
   return (
     <>
-      <PageHead title="Onboarding" desc="Checklists are created automatically on hire. Each task can be completed by its owner or by HR." actions={<label className="chk"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show completed</label>} />
+      <PageHead title="Onboarding" actions={<label className="chk"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show completed</label>} />
       <Async q={q}>
         {(d) => {
           const items = d.items.filter((o: any) => showDone || o.progress.done < o.progress.total);

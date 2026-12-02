@@ -13,7 +13,7 @@ export function Compliance() {
     <>
       <PageHead
         title="Statutory compliance"
-        desc="PF, ESI, professional tax and TDS summaries from locked payroll. Recording a filing here does not submit anything to a government portal."
+
         actions={<div className="inline"><button className="btn sm" onClick={() => setPeriod(shiftMonth(period, -1))} aria-label="Previous month">‹</button><b>{fmonth(period)}</b><button className="btn sm" onClick={() => setPeriod(shiftMonth(period, 1))} aria-label="Next month">›</button></div>}
       />
       <Async q={q}>

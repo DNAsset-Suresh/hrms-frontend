@@ -57,7 +57,7 @@ export function Learning() {
   const [dlg, open, close] = useDialog<any>();
   return (
     <>
-      <PageHead title="Learning" desc="Mandatory courses are assigned to everyone automatically, including new joiners." actions={hr && <button className="btn primary" onClick={() => open({ kind: 'new' })}>Add course</button>} />
+      <PageHead title="Learning" actions={hr && <button className="btn primary" onClick={() => open({ kind: 'new' })}>Add course</button>} />
       {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
       {tab === 'catalog' && (
         <Card title="Course catalogue">

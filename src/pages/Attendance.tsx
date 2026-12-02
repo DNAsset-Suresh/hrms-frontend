@@ -72,7 +72,7 @@ export function Attendance() {
   tabs.push(['corrections', 'Corrections']);
   return (
     <>
-      <PageHead title="Attendance" desc="Punches use server time in IST. Approved leave takes precedence over attendance, so a day is never counted twice." actions={me.employee && <button className="btn" onClick={() => open({ kind: 'correction' })}>Request correction</button>} />
+      <PageHead title="Attendance" actions={me.employee && <button className="btn" onClick={() => open({ kind: 'correction' })}>Request correction</button>} />
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === 'mine' && (<div className="grid"><PunchCard /></div>)}
       {tab === 'mine' && <Register />}
@@ -118,9 +118,11 @@ export function Attendance() {
                   { h: 'Mode', k: 'mode' },
                   { h: 'Reason', k: 'reason' },
                   { h: 'Status', f: (r: any) => <Pill>{r.status}</Pill> },
-                  { h: '', f: (r: any) => r.status === 'Pending' && (String(r.employeeId?._id) === me.employee?.id
+                  {
+                    h: '', f: (r: any) => r.status === 'Pending' && (String(r.employeeId?._id) === me.employee?.id
                       ? <button className="btn sm" onClick={() => act(() => post(`/attendance/corrections/${r._id}/cancel`), 'Correction withdrawn')}>Withdraw</button>
-                      : <><button className="btn sm" onClick={() => act(() => post(`/attendance/corrections/${r._id}/approve`), 'Approved; attendance updated')}>Approve</button><button className="btn sm" onClick={() => open({ kind: 'reject', id: r._id })}>Reject</button></>) },
+                      : <><button className="btn sm" onClick={() => act(() => post(`/attendance/corrections/${r._id}/approve`), 'Approved; attendance updated')}>Approve</button><button className="btn sm" onClick={() => open({ kind: 'reject', id: r._id })}>Reject</button></>)
+                  },
                 ]}
                 rows={d.items}
                 empty="No correction requests."

@@ -52,7 +52,6 @@ export function Expenses() {
     <>
       <PageHead
         title="Expenses"
-        desc={<>Approved claims are paid once: either in the next payroll run or marked paid directly by HR, never both. Claims must be within {policy.data?.maxAgeDays ?? 90} days.</>}
         actions={me.employee && <button className="btn primary" onClick={() => open({ kind: 'new' })}>Submit claim</button>}
       />
       {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}

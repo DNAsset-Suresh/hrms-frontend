@@ -112,7 +112,7 @@ export function Offboarding() {
   const notice = settings.data?.noticeDays ?? 60;
   return (
     <>
-      <PageHead title="Offboarding" desc={`Resignations, clearance and full and final settlement. Notice period is ${notice} days.`}
+      <PageHead title="Offboarding"
         actions={<div className="inline">{me.employee && <button className="btn" onClick={() => open({ kind: 'resign' })}>Resign</button>}{hr && <button className="btn primary" onClick={() => open({ kind: 'initiate' })}>Initiate separation</button>}</div>} />
       <Tabs tabs={[['open', 'In progress'], ['closed', 'Closed']]} value={tab} onChange={setTab} />
       <Async q={q}>

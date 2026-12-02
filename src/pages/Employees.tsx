@@ -1,12 +1,12 @@
-import { useState, useRef, type ChangeEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { Async, FormFields, FormModal, KV, Modal, PageHead, Pill, Table, type Field } from '../components/ui';
+import { Async, Confirm, FormFields, FormModal, KV, Modal, PageHead, Pill, Table, type Field } from '../components/ui';
 import { SetupLinkNotice } from '../features/accounts/SetupLinkNotice';
 import { useMe } from '../hooks/auth';
 import { useAction, useDialog, useGet } from '../hooks/data';
 import { useEmployeeOptions, useSettings } from '../hooks/options';
-import { patch, post, ApiError } from '../services/api';
+import { del, patch, post, ApiError } from '../services/api';
 import { fdate, inr, ROLE_LABEL } from '../services/format';
 
 export interface ExtractedResumeData {
@@ -727,6 +727,7 @@ export function EmployeeDetail({ id, onClose }: { id: string; onClose: () => voi
   const [reveal, setReveal] = useState<any>(null);
   const [link, setLink] = useState('');
   const [edit, setEdit] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const settings = useSettings();
   const { opts } = useEmployeeOptions(me.user.role === 'hr');
   return (
@@ -755,7 +756,23 @@ export function EmployeeDetail({ id, onClose }: { id: string; onClose: () => voi
               )}
               {me.user.role === 'hr' && <Link className="btn sm" to={`/compensation?employee=${id}`}>Compensation</Link>}
               <Link className="btn sm" to={`/attendance`}>Attendance</Link>
+              {me.user.role === 'hr' && String(e.id) !== me.employee?.id && (
+                <button type="button" className="btn sm danger" onClick={() => setConfirmDelete(true)}>Delete</button>
+              )}
             </div>
+            {confirmDelete && (
+              <Confirm
+                title={`Delete ${e.name}`}
+                message={`Permanently delete ${e.name} (${e.code}), their login account, and associated records? This cannot be undone.`}
+                ok="Delete employee"
+                danger
+                onClose={() => setConfirmDelete(false)}
+                onConfirm={async () => {
+                  await act(() => del(`/employees/${id}`), 'Employee deleted');
+                  onClose();
+                }}
+              />
+            )}
             {edit && (
               <FormModal title={`Edit ${e.name}`} wide onClose={() => setEdit(false)} initial={{ ...e, pan: '', uan: '', esic: '', bankAccount: '', managerId: e.managerId || '' }}
                 intro={<p className="sm muted">Identifier fields are blank for safety; leave blank to keep current values.</p>}
@@ -948,9 +965,7 @@ export function AddEmployeeModal({
     <Modal title="Add employee" onClose={onClose} wide>
       <form className="grid-form" noValidate onSubmit={handleSubmit}>
         <div className="full">
-          <p className="sm muted">
-            Creates the employee, a login invitation, the onboarding checklist, automatic benefits and mandatory training together. The ID is allocated automatically.
-          </p>
+
         </div>
 
         {/* Fillable PDF & Resume actions card */}
@@ -958,9 +973,7 @@ export function AddEmployeeModal({
           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <b>Employee Details PDF Template & Autofill</b>
-              <p className="sm muted" style={{ margin: '2px 0 0' }}>
-                Download a blank fillable PDF, fill and save in any PDF viewer, then upload here. Resumes (.pdf, .docx, .txt) are also supported.
-              </p>
+
             </div>
             <div className="row" style={{ gap: '8px' }}>
               <button
@@ -1077,9 +1090,16 @@ export function Employees() {
   const list = useGet<any>(`/employees?page=${page}&limit=25&status=${status}${dept ? `&dept=${encodeURIComponent(dept)}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`);
   const [dlg, open, close] = useDialog<any>();
   const [link, setLink] = useState('');
+  const [sp, setSp] = useSearchParams();
+  useEffect(() => {
+    if (sp.get('add') === '1' && me.user.role === 'hr') {
+      open({ kind: 'add' });
+      setSp({}, { replace: true });
+    }
+  }, [sp, setSp, me.user.role, open]);
   return (
     <>
-      <PageHead title="Employees" desc={me.user.role === 'hr' ? 'Company directory. Identifiers are masked; reveal is audited.' : 'Your direct reports. Pay and statutory identifiers are not shown to managers.'} actions={me.user.role === 'hr' && <button className="btn primary" onClick={() => open({ kind: 'add' })}>Add employee</button>} />
+      <PageHead title="Employees" desc={me.user.role === 'hr' ? '' : 'Your direct reports. Pay and statutory identifiers are not shown to managers.'} actions={me.user.role === 'hr' && <button className="btn primary" onClick={() => open({ kind: 'add' })}>Add employee</button>} />
       {link && <SetupLinkNotice url={link} />}
       <div className="filters">
         <input type="search" placeholder="Search name, email, ID, designation" aria-label="Search employees" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />

@@ -659,7 +659,7 @@ export function Settings() {
   const [tab, setTab] = useState<Tab>('company');
   return (
     <>
-      <PageHead title="Settings & data" desc="Company policies, accounts, import and export." />
+      <PageHead title="Settings & data" />
       <Tabs tabs={[['company', 'Company & policies'], ['accounts', 'Accounts'], ['data', 'Import & export'], ['env', 'Environment']]} value={tab} onChange={setTab} />
       {tab === 'company' && <Async q={s}>{(d) => <Company s={d} />}</Async>}
       {tab === 'accounts' && <Accounts />}

@@ -67,7 +67,7 @@ export function Cases() {
     <>
       <PageHead
         title="Helpdesk & cases"
-        desc="Cases are visible only to you and to HR staff explicitly authorised for cases. Grievances and POSH complaints are confidential; your manager never sees them."
+
         actions={me.employee && <button className="btn primary" onClick={() => open({ kind: 'new' })}>Raise a case</button>}
       />
       <Card title="Cases" actions={<><label className="sr-only" htmlFor="case-st">Status</label><select id="case-st" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option>{Object.keys(MOVES).map((s) => <option key={s}>{s}</option>)}</select></>}>

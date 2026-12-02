@@ -118,7 +118,7 @@ export function Performance() {
   const [tab, setTab] = useState(tabs[0][0]);
   return (
     <>
-      <PageHead title="Performance" desc="Set weighted goals, self-assess, then your manager rates each goal. Nobody can review their own appraisal." />
+      <PageHead title="Performance" />
       {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
       {tab === 'mine' && <Goals mode="self" />}
       {tab === 'team' && <Team />}

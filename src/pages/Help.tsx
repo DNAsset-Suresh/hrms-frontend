@@ -40,7 +40,7 @@ export function Help() {
   };
   return (
     <>
-      <PageHead title="Help & acceptance tests" desc="Walk through each workflow end to end. Ticks are a personal checklist saved in this browser only." />
+      <PageHead title="Help & acceptance tests" />
       <div className="row"><Progress done={Object.values(done).filter(Boolean).length} total={GUIDE.length} /></div>
       <Card title="How this deployment works">
         <ul className="prose">

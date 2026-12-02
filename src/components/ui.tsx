@@ -45,7 +45,7 @@ export function Kpi({ label, value, sub, to }: { label: string; value: ReactNode
     <>
       <span className="l">{label}</span>
       <span className="v">{value}</span>
-      <span className="s">{sub}</span>
+      {sub !== undefined && sub !== null && sub !== '' && <span className="s">{sub}</span>}
     </>
   );
   return to ? <Link className="kpi" to={to}>{inner}</Link> : <div className="kpi">{inner}</div>;

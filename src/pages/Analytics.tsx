@@ -6,7 +6,7 @@ export function Analytics() {
   const q = useGet<any>('/analytics');
   return (
     <>
-      <PageHead title="Analytics" desc="Workforce analytics from stored records. Helpdesk and confidential case data are excluded." />
+      <PageHead title="Analytics" desc="" />
       <Async q={q}>
         {(d) => (
           <>
