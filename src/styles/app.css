@@ -230,6 +230,15 @@ td .btn{margin:1px 0}
 .login-wrap{min-height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:var(--bg)}
 .login-l{display:grid;place-items:center;padding-block:40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:16px}
 .login-card{width:min(400px,100%);display:grid;gap:18px}
+.login-logo{display:block;max-width:220px}
+.login-logo img{display:block;width:100%;height:auto;max-height:68px;object-fit:contain;object-position:left center}
+.login-logo .logo-for-dark{display:none}
+:root[data-theme="dark"] .login-logo .logo-for-light{display:none}
+:root[data-theme="dark"] .login-logo .logo-for-dark{display:block}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]) .login-logo .logo-for-light{display:none}
+  :root:not([data-theme="light"]) .login-logo .logo-for-dark{display:block}
+}
 .login-card form{display:grid;gap:12px}
 .login-r{background:var(--side);color:var(--side-ink);padding-block:40px;padding-left:clamp(16px,5vw,64px);padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;align-content:center;gap:16px}
 .login-r h2{color:#fff;font-family:var(--f-display);font-size:2.1rem;font-weight:600}

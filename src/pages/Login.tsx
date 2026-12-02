@@ -2,7 +2,17 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/auth';
 import { post, ApiError } from '../services/api';
-import logo from '../assets/dnasset-logo.png';
+import logoDark from '../assets/dnasset-logo.png';
+import logoWhite from '../assets/dnasset-logo-white.png';
+
+function BrandLogo() {
+  return (
+    <span className="login-logo">
+      <img className="logo-for-light" src={logoDark} alt="DNAsset" />
+      <img className="logo-for-dark" src={logoWhite} alt="DNAsset" />
+    </span>
+  );
+}
 
 export function Login() {
   const { login } = useAuth();
@@ -16,7 +26,7 @@ export function Login() {
     <div className="login-wrap">
       <div className="login-l">
         <div className="login-card">
-          <span className="logo-plate" style={{ maxWidth: 260 }}><img src={logo} alt="DNAsset" /></span>
+          <BrandLogo />
           <div>
             <h1>Sign in</h1>
             <p className="muted">DNAsset HRMS · People &amp; HR</p>
@@ -67,7 +77,7 @@ export function SetupPassword() {
     <div className="login-wrap">
       <div className="login-l">
         <div className="login-card">
-          <span className="logo-plate" style={{ maxWidth: 260 }}><img src={logo} alt="DNAsset" /></span>
+          <BrandLogo />
           <h1>Set your password</h1>
           {done ? (
             <div className="alert good"><b>Password set.</b><span><Link to="/login">Sign in now</Link></span></div>

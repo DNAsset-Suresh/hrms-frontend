@@ -8,6 +8,13 @@ import { ToastProvider } from './components/ui';
 import { App } from './App';
 import './styles/app.css';
 
+try {
+  const saved = localStorage.getItem('hrms-theme');
+  document.documentElement.setAttribute('data-theme', saved === 'light' || saved === 'dark' ? saved : 'dark');
+} catch {
+  document.documentElement.setAttribute('data-theme', 'dark');
+}
+
 const qc = new QueryClient({
   defaultOptions: {
     queries: {
