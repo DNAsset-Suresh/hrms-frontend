@@ -14,6 +14,7 @@ import {
   SettingsIcon,
   SunIcon,
   UserCircleIcon,
+  XIcon,
 } from './Icons';
 
 import type { Role } from '../types';
@@ -50,6 +51,7 @@ export function Layout() {
   const { logout } = useAuth();
   const loc = useLocation();
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(resolveInitialTheme);
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -63,6 +65,15 @@ export function Layout() {
     setOpen(false);
     setMenuOpen(false);
   }, [loc.pathname]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -89,13 +100,27 @@ export function Layout() {
   let group = '';
 
   return (
-    <div className={`layout ${open ? 'nav-open' : ''}`}>
+    <div className={`layout ${open ? 'nav-open' : ''} ${collapsed ? 'nav-collapsed' : ''}`}>
       <a className="skip" href="#content">Skip to content</a>
       <aside className="side" aria-label="Modules">
-        <Link className="brand" to="/" aria-label="Go to home page">
-          <img className="brand-logo" src={logo} alt="DNAsset" />
-          <small>People &amp; HR</small>
-        </Link>
+        <div className="side-head">
+          <Link className="brand" to="/" aria-label="Go to home page">
+            <img className="brand-logo" src={logo} alt="DNAsset" />
+            <small>People &amp; HR</small>
+          </Link>
+          <button
+            type="button"
+            className="icon-btn side-close"
+            onClick={() => {
+              if (window.matchMedia('(max-width: 900px)').matches) setOpen(false);
+              else setCollapsed(true);
+            }}
+            aria-label="Close navigation menu"
+            title="Close menu"
+          >
+            <XIcon size={18} />
+          </button>
+        </div>
         <nav>
           {NAV.map((n) => {
             if (n.length === 1) { group = n[0]; return null; }
@@ -138,9 +163,12 @@ export function Layout() {
           <button
             type="button"
             className="icon-btn menu"
-            onClick={() => setOpen((o) => !o)}
-            aria-label="Open menu"
-            aria-expanded={open}
+            onClick={() => {
+              if (window.matchMedia('(max-width: 900px)').matches) setOpen((o) => !o);
+              else setCollapsed((c) => !c);
+            }}
+            aria-label="Open navigation menu"
+            aria-expanded={open || !collapsed}
           >
             <MenuIcon size={19} />
           </button>

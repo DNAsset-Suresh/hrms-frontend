@@ -18,7 +18,7 @@ export function MyWorkspace() {
   const settings = useGet<any>('/admin/settings');
   return (
     <>
-      <PageHead title="My workspace" desc="Your profile, records and requests." actions={<button className="btn" onClick={() => open('password')}>Change password</button>} />
+      <PageHead title="My workspace" actions={<button className="btn" onClick={() => open('password')}>Change password</button>} />
       {!me.employee && <div className="alert info"><b>No employee record is linked to this account.</b><span>This is an administrator-only login (for example the first HR account created by the bootstrap script). Create your own employee record in Employees if you also need payslips, leave and attendance.</span></div>}
       {me.employee && <Async q={q}>
         {(e) => (

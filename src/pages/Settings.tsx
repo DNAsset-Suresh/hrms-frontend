@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMe } from '../hooks/auth';
 import { useAction, useDialog, useGet } from '../hooks/data';
-import { Async, Card, Confirm, FormModal, KV, Modal, PageHead, Pill, Table, Tabs } from '../components/ui';
+import { Async, Card, Confirm, FormModal, KV, PageHead, Pill, Table, Tabs } from '../components/ui';
 import { download, patch, post, put } from '../services/api';
 import { fdt, ROLE_LABEL } from '../services/format';
 import { SetupLinkNotice } from '../features/accounts/SetupLinkNotice';
@@ -629,25 +629,11 @@ function Data() {
 
 function Environment() {
   const q = useGet<any>('/admin/environment');
-  const [show, setShow] = useState(false);
   return (
     <Card title="Environment">
       <Async q={q}>
         {(d) => <KV rows={[['Mode', d.nodeEnv], ['Database', d.database], ['Session length', `${d.sessionHours} hours (2 hours idle)`], ['Secure cookies', d.cookieSecure ? 'Yes' : 'No (development)'], ['File uploads', d.uploads], ['AI offer polishing', d.ai], ['Email', d.email]]} />}
       </Async>
-      <p className="sm muted">Secrets such as the database URI, session secret and API keys are set only in server environment variables and are never shown here. <button className="link" onClick={() => setShow(true)}>What is configured where?</button></p>
-      {show && (
-        <Modal title="Configuration" onClose={() => setShow(false)}>
-          <div className="prose">
-            <p>Required: <span className="mono">MONGODB_URI</span>, <span className="mono">MONGODB_DB</span>, <span className="mono">SESSION_SECRET</span>, <span className="mono">APP_URL</span>.</p>
-            <p>Admin bootstrap: <span className="mono">ADMIN_EMAIL</span>, <span className="mono">ADMIN_BOOTSTRAP_PASSWORD</span>.</p>
-            <p>AI offer polishing: <span className="mono">GEMINI_API_KEY</span>, <span className="mono">GEMINI_MODEL</span> (gemini-flash-latest).</p>
-            <p>Email transport: <span className="mono">MAIL_PROVIDER</span>, <span className="mono">SMTP_HOST</span>, <span className="mono">SMTP_PORT</span>, <span className="mono">SMTP_SECURE</span>, <span className="mono">SMTP_USER</span>, <span className="mono">SMTP_PASS</span>, <span className="mono">MAIL_FROM</span>.</p>
-            <p>Storage (optional): <span className="mono">STORAGE_*</span> (private document uploads).</p>
-            <p>Locally they live in <span className="mono">backend/.env</span> (gitignored). None of them use the <span className="mono">VITE_</span> prefix, so they never reach the client bundle.</p>
-          </div>
-        </Modal>
-      )}
     </Card>
   );
 }

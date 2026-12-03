@@ -16,7 +16,7 @@ export function Assets() {
   const [status, setStatus] = useState('');
   return (
     <>
-      <PageHead title={hr ? 'Assets' : 'My assets'} desc={hr ? '' : 'Company equipment assigned to you.'} actions={hr && <button className="btn primary" onClick={() => open({ kind: 'new' })}>Add asset</button>} />
+      <PageHead title={hr ? 'Assets' : 'My assets'} desc={hr ? '' : ''} actions={hr && <button className="btn primary" onClick={() => open({ kind: 'new' })}>Add asset</button>} />
       <Async q={q}>
         {(d) => {
           const rows = d.items.filter((a: any) => !status || a.status === status);

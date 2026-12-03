@@ -218,6 +218,13 @@ export const MenuIcon = (p: IconProps) => (
   </IconBase>
 );
 
+export const XIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </IconBase>
+);
+
 export const ChevronDownIcon = (p: IconProps) => (
   <IconBase {...p}>
     <path d="m6 9 6 6 6-6" />

@@ -121,7 +121,7 @@ export function Dashboard() {
   const name = greetingName(me.employee?.name || me.user.displayName, role);
   const subtitle =
     role === 'hr'
-      ? "Here's what's happening in your organization today."
+      ? ""
       : role === 'manager'
         ? "Here's what's happening with your team today."
         : "Here's your day at a glance.";
