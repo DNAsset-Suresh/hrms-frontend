@@ -130,20 +130,20 @@ export function Dashboard() {
     role === 'hr'
       ? [
         { key: 'add', label: 'Add Employee', desc: 'Onboard a new team member', to: '/employees?add=1', icon: <UserPlusIcon size={17} /> },
-        { key: 'att', label: 'Mark Attendance', desc: 'Punch in or view daily register', to: '/attendance', icon: <ClockIcon size={17} /> },
+        { key: 'att', label: 'Mark Attendance', desc: 'Check in or view daily register', to: '/attendance', icon: <ClockIcon size={17} /> },
         { key: 'leave', label: 'Apply Leave', desc: 'Submit or manage leave requests', to: '/leave?apply=1', icon: <CalendarPlusIcon size={17} /> },
         { key: 'rep', label: 'View Reports', desc: 'Workforce, payroll & funnel insights', to: '/analytics', icon: <BarChart3Icon size={17} /> },
       ]
       : role === 'manager'
         ? [
           { key: 'emp', label: 'Team Directory', desc: 'View your direct reports', to: '/employees', icon: <UsersIcon size={17} /> },
-          { key: 'att', label: 'Mark Attendance', desc: 'Punch in or check team register', to: '/attendance', icon: <ClockIcon size={17} /> },
+          { key: 'att', label: 'Mark Attendance', desc: 'Check in or view team register', to: '/attendance', icon: <ClockIcon size={17} /> },
           { key: 'leave', label: 'Apply Leave', desc: 'Request or approve time off', to: '/leave?apply=1', icon: <CalendarPlusIcon size={17} /> },
           { key: 'app', label: 'Approvals Queue', desc: 'Review pending team requests', to: '/approvals', icon: <CheckCircle2Icon size={17} /> },
         ]
         : [
           { key: 'me', label: 'My Workspace', desc: 'Profile, bank & leave balances', to: '/me', icon: <UserCircleIcon size={17} /> },
-          { key: 'att', label: 'Mark Attendance', desc: 'Punch in or request correction', to: '/attendance', icon: <ClockIcon size={17} /> },
+          { key: 'att', label: 'Mark Attendance', desc: 'Check in or request correction', to: '/attendance', icon: <ClockIcon size={17} /> },
           { key: 'leave', label: 'Apply Leave', desc: 'Submit a time-off request', to: '/leave?apply=1', icon: <CalendarPlusIcon size={17} /> },
           { key: 'pay', label: 'My Payslips', desc: 'Download locked monthly payslips', to: '/payroll', icon: <WalletIcon size={17} /> },
         ];

@@ -96,7 +96,6 @@ export function Layout() {
   const rawName = me.employee?.name || me.user.displayName;
   const name = safeDisplayName(rawName, role);
   const ini = initials(rawName, role);
-  const current = NAV.find((n) => n.length > 1 && (n[0] === loc.pathname || (n[0] !== '/' && loc.pathname.startsWith(n[0] + '/'))));
   let group = '';
 
   return (
@@ -172,10 +171,6 @@ export function Layout() {
           >
             <MenuIcon size={19} />
           </button>
-          <div className="crumb">
-            <span className="crumb-dot" aria-hidden="true" />
-            <span>{current ? current[1] : 'DNAsset HRMS'}</span>
-          </div>
           <span className="spacer" />
           <button
             type="button"

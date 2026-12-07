@@ -32,14 +32,14 @@ function Register({ employeeId }: { employeeId?: string }) {
               <Kpi label="Absent" value={d.summary.absent} />
               <Kpi label="Leave days" value={d.summary.leave} />
               <Kpi label="LOP days" value={d.summary.lop} sub="per payroll precedence" />
-              <Kpi label="Missing" value={d.summary.missing} sub="no punch or leave" />
+              <Kpi label="Missing" value={d.summary.missing} sub="no check-in or leave" />
             </div>
             <Table
               cols={[
                 { h: 'Date', f: (r: any) => fdate(r.date) },
                 { h: 'Status', f: (r: any) => (KIND[r.kind]?.[0] ? <span className={`chip ${KIND[r.kind][1]}`}>{KIND[r.kind][0]}</span> : <span className="muted">—</span>) },
-                { h: 'In', f: (r: any) => r.record?.inTime || '' },
-                { h: 'Out', f: (r: any) => r.record?.outTime || '' },
+                { h: 'Check in', f: (r: any) => r.record?.inTime || '' },
+                { h: 'Check out', f: (r: any) => r.record?.outTime || '' },
                 { h: 'Hours', f: (r: any) => (r.record?.minutes ? (r.record.minutes / 60).toFixed(1) : ''), num: true },
                 { h: 'Mode', f: (r: any) => r.record?.mode || '' },
                 { h: 'Source', f: (r: any) => r.record?.source || '' },
@@ -87,8 +87,8 @@ export function Attendance() {
                     { h: 'Employee', f: (r: any) => <>{r.name} <span className="muted sm">{r.code}</span></> },
                     { h: 'Department', k: 'dept' },
                     { h: 'Status', f: (r: any) => <Pill>{r.status}</Pill> },
-                    { h: 'In', k: 'inTime' },
-                    { h: 'Out', k: 'outTime' },
+                    { h: 'Check in', k: 'inTime' },
+                    { h: 'Check out', k: 'outTime' },
                     { h: 'Mode', k: 'mode' },
                     ...(role === 'hr' ? [{ h: '', f: (r: any) => <button className="btn sm" onClick={() => open({ kind: 'hr', row: r, date: d.date })}>Set</button> }] : []),
                   ]}
@@ -133,13 +133,13 @@ export function Attendance() {
       )}
       {dlg?.kind === 'correction' && (
         <FormModal title="Request attendance correction" onClose={close} ok="Submit"
-          fields={[{ n: 'date', l: 'Date', t: 'date', req: true, max: todayIST() }, { n: 'mode', l: 'Mode', t: 'select', o: ['Office', 'WFH', 'Client site'] }, { n: 'inTime', l: 'In time', t: 'time', req: true }, { n: 'outTime', l: 'Out time', t: 'time', req: true }, { n: 'reason', l: 'Reason', t: 'textarea', req: true }]}
+          fields={[{ n: 'date', l: 'Date', t: 'date', req: true, max: todayIST() }, { n: 'mode', l: 'Mode', t: 'select', o: ['Office', 'WFH', 'Client site'] }, { n: 'inTime', l: 'Check in time', t: 'time', req: true }, { n: 'outTime', l: 'Check out time', t: 'time', req: true }, { n: 'reason', l: 'Reason', t: 'textarea', req: true }]}
           onSubmit={(v) => act(() => post('/attendance/corrections', v), 'Correction submitted for approval')} />
       )}
       {dlg?.kind === 'reject' && <Confirm title="Reject correction" message="The employee will see your reason." ok="Reject" danger reason="required" onClose={close} onConfirm={(reason) => act(() => post(`/attendance/corrections/${dlg.id}/reject`, { reason }), 'Correction rejected')} />}
       {dlg?.kind === 'hr' && (
         <FormModal title={`Set attendance · ${dlg.row.name} · ${fdate(dlg.date)}`} onClose={close}
-          fields={[{ n: 'status', l: 'Status', t: 'select', o: ['Present', 'Half-day', 'Absent'] }, { n: 'mode', l: 'Mode', t: 'select', o: ['Office', 'WFH', 'Client site'] }, { n: 'inTime', l: 'In', t: 'time' }, { n: 'outTime', l: 'Out', t: 'time' }, { n: 'reason', l: 'Reason (audited)', t: 'textarea', req: true }]}
+          fields={[{ n: 'status', l: 'Status', t: 'select', o: ['Present', 'Half-day', 'Absent'] }, { n: 'mode', l: 'Mode', t: 'select', o: ['Office', 'WFH', 'Client site'] }, { n: 'inTime', l: 'Check in', t: 'time' }, { n: 'outTime', l: 'Check out', t: 'time' }, { n: 'reason', l: 'Reason (audited)', t: 'textarea', req: true }]}
           onSubmit={(v) => act(() => put(`/attendance/${dlg.row.employeeId}/${dlg.date}`, v), 'Attendance saved')} />
       )}
     </>

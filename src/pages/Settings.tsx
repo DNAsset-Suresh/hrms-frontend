@@ -403,7 +403,7 @@ function Data() {
         <div className="settings-grid">
           {[
             { id: 'employees', label: 'Employees Master', desc: 'Active & exited staff, roles, joining dates, masked PAN/UAN.' },
-            { id: 'attendance', label: 'Attendance Records', desc: 'Punch in/out times, work modes, and daily statuses.' },
+            { id: 'attendance', label: 'Attendance Records', desc: 'Check in/out times, work modes, and daily statuses.' },
             { id: 'leave', label: 'Leave Requests', desc: 'Approved, pending & rejected leaves with day counts.' },
             { id: 'payroll', label: 'Payroll Adjustments', desc: 'Monthly bonuses, deductions, and salary adjustments.' },
             { id: 'expenses', label: 'Expense Claims', desc: 'Approved expenses with categories and INR amounts.' },
