@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/auth';
+import { PasswordInput } from '../components/ui';
 import { post, ApiError } from '../services/api';
 import logoDark from '../assets/dnasset-logo.png';
 import logoWhite from '../assets/dnasset-logo-white.png';
@@ -47,20 +48,12 @@ export function Login() {
             }}
           >
             <div className="fld"><label htmlFor="email">Work email</label><input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-            <div className="fld"><label htmlFor="pw">Password</label><input id="pw" type="password" autoComplete="current-password" required value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+            <div className="fld"><label htmlFor="pw">Password</label><PasswordInput id="pw" autoComplete="current-password" required value={pw} onChange={(e) => setPw(e.target.value)} /></div>
             {err && <div className="form-err" role="alert">{err}</div>}
             <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
           </form>
           <p className="sm muted">New here or forgot your password? Ask HR for a one-time setup link. There are no shared or default passwords.</p>
         </div>
-      </div>
-      <div className="login-r">
-        <h2>The Signature in Real Estate</h2>
-        <ul>
-          <li>Employee lifecycle: hire, onboard, attendance, leave, payroll, exit.</li>
-          <li>Indian payroll with configurable PF, ESI, PT and TDS rules.</li>
-          <li>HR, manager and employee workspaces with server-enforced access.</li>
-        </ul>
       </div>
     </div>
   );
@@ -89,8 +82,8 @@ export function SetupPassword() {
                 try { await post('/auth/setup', { token, password: pw }); setDone(true); } catch (ex) { setErr(ex instanceof ApiError ? ex.message : 'Could not reach the server.'); }
               }}
             >
-              <div className="fld"><label htmlFor="p1">New password</label><input id="p1" type="password" autoComplete="new-password" required value={pw} onChange={(e) => setPw(e.target.value)} /><small>At least 10 characters with letters and numbers.</small></div>
-              <div className="fld"><label htmlFor="p2">Confirm password</label><input id="p2" type="password" autoComplete="new-password" required value={pw2} onChange={(e) => setPw2(e.target.value)} /></div>
+              <div className="fld"><label htmlFor="p1">New password</label><PasswordInput id="p1" autoComplete="new-password" required value={pw} onChange={(e) => setPw(e.target.value)} /><small>At least 10 characters with letters and numbers.</small></div>
+              <div className="fld"><label htmlFor="p2">Confirm password</label><PasswordInput id="p2" autoComplete="new-password" required value={pw2} onChange={(e) => setPw2(e.target.value)} /></div>
               {!token && <div className="form-err">This link has no token. Ask HR for a new link.</div>}
               {err && <div className="form-err" role="alert">{err}</div>}
               <button className="btn primary" type="submit" disabled={!token}>Set password</button>

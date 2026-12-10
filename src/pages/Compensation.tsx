@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Async, Card, FormModal, PageHead, Pill, Table, Tabs } from '../components/ui';
+import { Async, Card, Confirm, FormModal, KV, Modal, PageHead, Pill, Table, Tabs } from '../components/ui';
 import { Breakdown } from '../features/compensation/SalaryBreakdown';
 import { useMe } from '../hooks/auth';
 import { useAction, useDialog, useGet } from '../hooks/data';
 import { useEmployeeOptions } from '../hooks/options';
-import { post } from '../services/api';
+import { del, patch, post } from '../services/api';
 import { fdate, inr, todayIST } from '../services/format';
 
 const STATES = ['Karnataka', 'Tamil Nadu', 'Maharashtra', 'Telangana', 'West Bengal', 'Gujarat', 'Kerala', 'Andhra Pradesh', 'Delhi', 'Haryana', 'Uttar Pradesh'];
@@ -27,14 +27,55 @@ function Calculator() {
 
 function MyPay({ id }: { id: string }) {
   const q = useGet<any>(`/compensation/employee/${id}`);
+  const act = useAction();
+  const [dlg, open, close] = useDialog<boolean>();
   return (
     <Async q={q}>
       {(d) => (
         <div className="grid">
           <Card title="Current pay"><Breakdown b={d.breakdown} /></Card>
+          <Card
+            title="Tax Regime & Declarations (FY 2026–27)"
+            actions={<button type="button" className="btn sm" onClick={() => open(true)}>Edit Declaration</button>}
+          >
+            <KV
+              rows={[
+                ['Tax Regime', <Pill key="r">{d.taxProfile?.regime || 'New'} Regime</Pill>],
+                ['Declared Deductions (Old Regime)', inr(d.taxProfile?.declaredDeductionsPaise || 0)],
+                ['Notes', d.taxProfile?.notes || '—'],
+              ]}
+            />
+          </Card>
           <Card title="Revision history">
             <Table rows={d.revisions} empty="No revisions yet." cols={[{ h: 'Effective', f: (r: any) => fdate(r.effectiveFrom) }, { h: 'From', f: (r: any) => inr(r.previousCtcPaise), num: true }, { h: 'To', f: (r: any) => inr(r.ctcPaise), num: true }, { h: 'Reason', k: 'reason' }, { h: '', f: (r: any) => r.effectiveFrom > todayIST() && <Pill kind="info">Upcoming</Pill> }]} />
           </Card>
+          {dlg && (
+            <FormModal
+              title="Update Tax Regime & Declarations"
+              onClose={close}
+              initial={{
+                regime: d.taxProfile?.regime || 'New',
+                declaredDeductionsRupees: Math.round((d.taxProfile?.declaredDeductionsPaise || 0) / 100),
+                notes: d.taxProfile?.notes || '',
+              }}
+              fields={[
+                { n: 'regime', l: 'Tax regime', t: 'select', o: [['New', 'New Regime (Default)'], ['Old', 'Old Regime']] },
+                { n: 'declaredDeductionsRupees', l: 'Declared deductions (₹, Old Regime e.g. 80C/80D/HRA)', t: 'number', min: 0 },
+                { n: 'notes', l: 'Declaration notes', t: 'textarea' },
+              ]}
+              onSubmit={(v) =>
+                act(
+                  () =>
+                    patch(`/employees/${id}/tax-profile`, {
+                      regime: v.regime,
+                      declaredDeductionsRupees: Number(v.declaredDeductionsRupees || 0),
+                      notes: v.notes || '',
+                    }),
+                  'Tax declaration updated',
+                )
+              }
+            />
+          )}
         </div>
       )}
     </Async>
@@ -47,8 +88,15 @@ function Benefits() {
   const q = useGet<any>('/compensation/benefits');
   const act = useAction();
   const [dlg, open, close] = useDialog<any>();
+  const planFields = [
+    { n: 'name', l: 'Name', req: true },
+    { n: 'kind', l: 'Type', t: 'select' as const, o: ['Insurance', 'Wellness', 'Retirement', 'Allowance', 'Other'] },
+    { n: 'employerCost', l: 'Employer cost per employee per year (₹)', t: 'number' as const, min: 0 },
+    { n: 'auto', l: 'Automatic', t: 'checkbox' as const, help: 'Enrol every current and future employee automatically' },
+    { n: 'description', l: 'Description', t: 'textarea' as const },
+  ];
   return (
-    <Card title="Benefits" actions={hr && <button className="btn sm" onClick={() => open({})}>Add plan</button>}>
+    <Card title="Benefits" actions={hr && <button type="button" className="btn sm" onClick={() => open({ kind: 'new' })}>Add plan</button>}>
       <Async q={q}>
         {(d) => (
           <Table rows={d.plans} empty="No benefit plans yet." cols={[
@@ -57,14 +105,70 @@ function Benefits() {
             { h: 'Employer cost / yr', f: (r: any) => inr(r.employerCostPaise), num: true },
             { h: 'Enrolment', f: (r: any) => (r.auto ? <Pill kind="info">Automatic</Pill> : 'Optional') },
             ...(hr ? [{ h: 'Enrolled', f: (r: any) => r.enrolledCount ?? 0, num: true }] : []),
-            { h: '', f: (r: any) => me.employee && (r.enrolled ? (!r.auto && <button className="btn sm ghost" onClick={() => act(() => post(`/compensation/benefits/${r._id}/leave`), 'Opted out')}>Opt out</button>) || <Pill kind="good">Enrolled</Pill> : <button className="btn sm" onClick={() => act(() => post(`/compensation/benefits/${r._id}/enroll`), 'Enrolled')}>Enrol</button>) },
+            {
+              h: '',
+              f: (r: any) => (
+                <div className="inline">
+                  <button type="button" className="btn sm" onClick={() => open({ kind: 'view', r })}>View</button>
+                  {me.employee && (r.enrolled ? (!r.auto && <button type="button" className="btn sm ghost" onClick={() => act(() => post(`/compensation/benefits/${r._id}/leave`), 'Opted out')}>Opt out</button>) || <Pill kind="good">Enrolled</Pill> : <button type="button" className="btn sm" onClick={() => act(() => post(`/compensation/benefits/${r._id}/enroll`), 'Enrolled')}>Enrol</button>)}
+                  {hr && (
+                    <>
+                      <button type="button" className="btn sm" onClick={() => open({ kind: 'edit', r })}>Edit</button>
+                      <button type="button" className="btn sm danger" onClick={() => open({ kind: 'delete', r })}>Delete</button>
+                    </>
+                  )}
+                </div>
+              ),
+            },
           ]} />
         )}
       </Async>
-      {dlg && (
-        <FormModal title="Add benefit plan" onClose={close}
-          fields={[{ n: 'name', l: 'Name', req: true }, { n: 'kind', l: 'Type', t: 'select', o: ['Insurance', 'Wellness', 'Retirement', 'Allowance', 'Other'] }, { n: 'employerCost', l: 'Employer cost per employee per year (₹)', t: 'number', min: 0 }, { n: 'auto', l: 'Automatic', t: 'checkbox', help: 'Enrol every current and future employee automatically' }, { n: 'description', l: 'Description', t: 'textarea' }]}
-          onSubmit={(v) => act(() => post('/compensation/benefits', { ...v, employerCost: Number(v.employerCost || 0), auto: !!v.auto }), 'Plan added')} />
+      {dlg?.kind === 'view' && (
+        <Modal title={`Benefit plan · ${dlg.r.name}`} onClose={close}>
+          <KV
+            rows={[
+              ['Plan name', dlg.r.name],
+              ['Type', dlg.r.kind],
+              ['Employer cost / yr', inr(dlg.r.employerCostPaise || 0)],
+              ['Enrolment', dlg.r.auto ? 'Automatic' : 'Optional'],
+              ...(hr ? [['Enrolled employees', String(dlg.r.enrolledCount ?? 0)] as [string, string]] : []),
+              ['Description', dlg.r.description || '—'],
+            ]}
+          />
+        </Modal>
+      )}
+      {dlg?.kind === 'new' && (
+        <FormModal
+          title="Add benefit plan"
+          onClose={close}
+          fields={planFields}
+          onSubmit={(v) => act(() => post('/compensation/benefits', { ...v, employerCost: Number(v.employerCost || 0), auto: !!v.auto }), 'Plan added')}
+        />
+      )}
+      {dlg?.kind === 'edit' && (
+        <FormModal
+          title={`Edit benefit plan · ${dlg.r.name}`}
+          onClose={close}
+          initial={{
+            name: dlg.r.name,
+            kind: dlg.r.kind,
+            employerCost: Math.round((dlg.r.employerCostPaise || 0) / 100),
+            auto: !!dlg.r.auto,
+            description: dlg.r.description || '',
+          }}
+          fields={planFields}
+          onSubmit={(v) => act(() => patch(`/compensation/benefits/${dlg.r._id}`, { ...v, employerCost: Number(v.employerCost || 0), auto: !!v.auto }), 'Plan updated')}
+        />
+      )}
+      {dlg?.kind === 'delete' && (
+        <Confirm
+          title={`Delete benefit plan "${dlg.r.name}"?`}
+          danger
+          ok="Delete plan"
+          onClose={close}
+          message="This removes the benefit plan and any associated enrolments."
+          onConfirm={() => act(() => del(`/compensation/benefits/${dlg.r._id}`), 'Plan deleted')}
+        />
       )}
     </Card>
   );

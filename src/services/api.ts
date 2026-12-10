@@ -56,7 +56,7 @@ export function saveBlob(blob: Blob, filename: string) {
 }
 
 /** Private upload: signed URL from the API, direct PUT to storage, then server-side verification. */
-export async function uploadFile(file: File, purpose: 'receipt' | 'resume' | 'document' | 'case' | 'logo') {
+export async function uploadFile(file: File, purpose: 'receipt' | 'resume' | 'document' | 'case' | 'logo' | 'work_report' | 'exit') {
   const init = await post<{ fileId: string; uploadUrl: string; headers: Record<string, string> }>('/files/upload-url', { purpose, filename: file.name, contentType: file.type, size: file.size });
   const put = await fetch(init.uploadUrl, { method: 'PUT', headers: init.headers, body: file });
   if (!put.ok) throw new ApiError(put.status, 'UPLOAD_FAILED', 'The file could not be uploaded to storage.');

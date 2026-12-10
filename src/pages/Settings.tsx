@@ -638,15 +638,59 @@ function Environment() {
   );
 }
 
-type Tab = 'company' | 'accounts' | 'data' | 'env';
+function Policies() {
+  const q = useGet<any>('/admin/policies');
+  const act = useAction();
+  const [dlg, open, close] = useDialog<boolean>();
+  return (
+    <Card title="HR Policies & Employee Acknowledgements" actions={<button className="btn sm primary" onClick={() => open(true)}>Publish policy</button>}>
+      <Async q={q}>
+        {(d) => (
+          <Table
+            rows={d.items || []}
+            empty="No HR policies published yet."
+            cols={[
+              { h: 'Title', f: (r: any) => <><b>{r.title}</b><div className="sm muted">{r.summary}</div></> },
+              { h: 'Category', k: 'category' },
+              { h: 'Version', k: 'version' },
+              { h: 'Effective', k: 'effectiveFrom' },
+              { h: 'Acknowledgements', f: (r: any) => r.requiresAcknowledgement ? `${r.acknowledgedCount} / ${r.totalEmployees}` : 'Optional' },
+            ]}
+          />
+        )}
+      </Async>
+      {dlg && (
+        <FormModal
+          title="Publish HR Policy"
+          wide
+          onClose={close}
+          initial={{ category: 'HR Policy', version: '1.0', effectiveFrom: new Date().toISOString().slice(0, 10), requiresAcknowledgement: true }}
+          fields={[
+            { n: 'title', l: 'Policy title', req: true },
+            { n: 'category', l: 'Category', t: 'select', o: ['HR Policy', 'POSH', 'IT & Security', 'Leave & Attendance', 'Form / Handbook'] },
+            { n: 'version', l: 'Version', req: true },
+            { n: 'effectiveFrom', l: 'Effective from', t: 'date', req: true },
+            { n: 'summary', l: 'Short summary', t: 'textarea' },
+            { n: 'content', l: 'Policy content / instructions', t: 'textarea', req: true },
+            { n: 'requiresAcknowledgement', l: 'Require employee acknowledgement (notifies all active employees)', t: 'checkbox' },
+          ]}
+          onSubmit={(v) => act(() => post('/admin/policies', v), 'HR policy published')}
+        />
+      )}
+    </Card>
+  );
+}
+
+type Tab = 'company' | 'policies' | 'accounts' | 'data' | 'env';
 export function Settings() {
   const s = useGet<any>('/admin/settings');
   const [tab, setTab] = useState<Tab>('company');
   return (
     <>
       <PageHead title="Settings & data" />
-      <Tabs tabs={[['company', 'Company & policies'], ['accounts', 'Accounts'], ['data', 'Import & export'], ['env', 'Environment']]} value={tab} onChange={setTab} />
+      <Tabs tabs={[['company', 'Company & policies'], ['policies', 'HR Policies'], ['accounts', 'Accounts'], ['data', 'Import & export'], ['env', 'Environment']]} value={tab} onChange={setTab} />
       {tab === 'company' && <Async q={s}>{(d) => <Company s={d} />}</Async>}
+      {tab === 'policies' && <Policies />}
       {tab === 'accounts' && <Accounts />}
       {tab === 'data' && <Data />}
       {tab === 'env' && <Environment />}

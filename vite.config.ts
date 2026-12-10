@@ -10,7 +10,16 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { '/api': { target: 'http://localhost:5000', changeOrigin: false } },
+    proxy: {
+      '/api': { target: 'http://localhost:5000', changeOrigin: false },
+      '/socket.io': { target: 'http://localhost:5000', ws: true, changeOrigin: false },
+    },
   },
-  preview: { port: 5173, proxy: { '/api': { target: 'http://localhost:5000' } } },
+  preview: {
+    port: 5173,
+    proxy: {
+      '/api': { target: 'http://localhost:5000' },
+      '/socket.io': { target: 'http://localhost:5000', ws: true },
+    },
+  },
 });

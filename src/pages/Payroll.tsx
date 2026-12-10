@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Async, Card, Confirm, FormModal, Kpi, Modal, PageHead, Pill, Table, Tabs } from '../components/ui';
+import { Async, Card, Confirm, FormModal, KV, Kpi, Modal, PageHead, Pill, Table, Tabs } from '../components/ui';
 import { PayslipView } from '../features/payroll/PayslipView';
 import { useMe } from '../hooks/auth';
 import { useAction, useDialog, useGet } from '../hooks/data';
 import { useEmployeeOptions } from '../hooks/options';
-import { del, download, post, saveBlob } from '../services/api';
+import { del, download, patch, post, saveBlob } from '../services/api';
 import { fdate, fdt, fmonth, inr, shiftMonth, thisMonth } from '../services/format';
 
 function downloadSlip(line: any) {
@@ -88,30 +88,253 @@ function RunDetail({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
+const RULE_STATUS_OPTIONS = [
+  'Verified',
+  'Pending Verification',
+  'Not Applicable',
+  'Registration Required',
+  'Registration Completed',
+] as const;
+
 function Rules() {
   const q = useGet<any>('/payroll/rules');
   const act = useAction();
   const [dlg, open, close] = useDialog<any>();
+  const [form, setForm] = useState<any>(null);
+  const [openRule, setOpenRule] = useState<'pt' | 'tds' | 'pf' | 'esi' | null>(null);
+
+  const openAddModal = (d: any) => {
+    const meta = structuredClone(d.current.ruleMeta || d.defaults.ruleMeta || {});
+    setForm({
+      effectiveFrom: new Date().toISOString().slice(0, 10),
+      effectiveTo: '',
+      source: d.current.source || '',
+      notes: '',
+      ruleMeta: meta,
+      rulesJson: JSON.stringify(d.current.rules, null, 2),
+    });
+    open(true);
+  };
+
+  const updateMetaField = (key: 'pf' | 'esi' | 'pt' | 'tds', field: string, value: any) => {
+    setForm((prev: any) => ({
+      ...prev,
+      ruleMeta: {
+        ...prev.ruleMeta,
+        [key]: { ...prev.ruleMeta[key], [field]: value },
+      },
+    }));
+  };
+
   return (
     <Async q={q}>
-      {(d) => (
-        <>
-          <div className={`alert ${d.current.verified ? 'good' : 'warn'}`}>
-            <b>{d.current.verified ? 'Current rules marked verified' : 'Current rules are NOT verified'}</b>
-            <span>Effective from {fdate(d.current.effectiveFrom)}. Source: {d.current.source}</span>
-            <span className="sm">These are configuration values, not certified law. Verify PF, ESI, state PT and income-tax values against official sources (EPFO, ESIC, state notifications, Income-tax Act) and record the source when adding a new rule set.</span>
-          </div>
-          <Card title="Rule sets" actions={<button className="btn sm" onClick={() => open({ json: JSON.stringify(d.current.rules, null, 2) })}>Add effective-dated rule set</button>}>
-            <Table rows={d.items} empty="No rule sets stored; built-in defaults apply." cols={[{ h: 'Effective from', f: (r: any) => fdate(r.effectiveFrom) }, { h: 'Verified', f: (r: any) => <Pill>{r.verified ? 'Verified' : 'Not verified'}</Pill> }, { h: 'Source', k: 'source' }, { h: 'Notes', k: 'notes' }]} />
-          </Card>
-          <Card title="Current values (read-only)"><pre className="letter">{JSON.stringify(d.current.rules, null, 2)}</pre><p className="sm muted">Amounts are in paise (₹1 = 100 paise). PT slabs apply on monthly gross; the highest matching slab wins.</p></Card>
-          {dlg && (
-            <FormModal title="New statutory rule set" wide onClose={close} initial={{ rules: dlg.json, verified: false }}
-              fields={[{ n: 'effectiveFrom', l: 'Effective from', t: 'date', req: true, help: 'Must be after the latest locked payroll month.' }, { n: 'verified', l: 'Verified', t: 'checkbox', help: 'I verified these values against the official sources below' }, { n: 'source', l: 'Official source(s) and assumptions', t: 'textarea', req: true }, { n: 'notes', l: 'Notes', t: 'textarea' }, { n: 'rules', l: 'Rules (JSON, paise)', t: 'textarea', req: true }]}
-              onSubmit={async (v) => { let rules; try { rules = JSON.parse(v.rules); } catch { throw new Error('Rules must be valid JSON.'); } return act(() => post('/payroll/rules', { effectiveFrom: v.effectiveFrom, source: v.source, notes: v.notes, verified: !!v.verified, rules }), 'Rule set added'); }} />
-          )}
-        </>
-      )}
+      {(d) => {
+        const meta = d.current.ruleMeta || {};
+        const pendingNames = (['pf', 'esi', 'pt', 'tds'] as const)
+          .filter((k) => {
+            const m = meta[k];
+            if (!m) return true;
+            return m.applicable ? m.verificationStatus !== 'Verified' && m.verificationStatus !== 'Registration Completed' : m.verificationStatus !== 'Not Applicable';
+          })
+          .map((k) => meta[k]?.ruleName || k.toUpperCase());
+
+        return (
+          <>
+            <div className={`alert ${d.current.verified ? 'good' : 'warn'}`}>
+              <b>
+                {d.current.verified
+                  ? 'All applicable statutory rules verified'
+                  : `Statutory verification pending (${pendingNames.join(', ') || 'check rules'})`}
+              </b>
+              <span>Effective from {fdate(d.current.effectiveFrom)}. Source: {d.current.source}</span>
+              <span className="sm">
+                Active employees: {d.thresholdStatus?.activeEmployeeCount ?? '—'}. Unverified or unregistered EPF/ESI deductions remain disabled (`₹0`) to protect payroll.
+              </span>
+            </div>
+
+            {(d.thresholdStatus?.epfReviewTriggered || d.thresholdStatus?.esiReviewTriggered) && (
+              <div className="alert warn" role="alert">
+                <b>Employee Threshold Review Required</b>
+                <span>
+                  {d.thresholdStatus?.esiReviewTriggered && 'Active employee count reached 10+ (ESIC applicability review required). '}
+                  {d.thresholdStatus?.epfReviewTriggered && 'Active employee count reached 20+ (EPFO applicability review required).'}
+                </span>
+              </div>
+            )}
+
+            <Card title="Statutory Rule Verification & Applicability">
+              <div className="stack">
+                {(['pt', 'tds', 'pf', 'esi'] as const).map((k) => {
+                  const m = meta[k];
+                  if (!m) return null;
+                  const isOpen = openRule === k;
+                  return (
+                    <div key={k} className="card" style={{ padding: 0, overflow: 'hidden' }}>
+                      <button
+                        type="button"
+                        onClick={() => setOpenRule(isOpen ? null : k)}
+                        aria-expanded={isOpen}
+                        style={{
+                          width: '100%',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 12,
+                          padding: '12px 14px',
+                          background: 'transparent',
+                          border: 0,
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          color: 'inherit',
+                          font: 'inherit',
+                        }}
+                      >
+                        <div>
+                          <strong>{m.ruleName}</strong>
+                          <div className="sm muted">
+                            {m.registrationStatus} · Payroll Deduction: {m.applicable ? 'Active' : 'Disabled (₹0)'}
+                          </div>
+                        </div>
+                        <div className="inline">
+                          <Pill>{m.verificationStatus}</Pill>
+                          <span className="sm muted">{isOpen ? '▾' : '▸'}</span>
+                        </div>
+                      </button>
+                      {isOpen && (
+                        <div style={{ padding: '0 14px 14px', borderTop: '1px solid var(--line)', display: 'grid', gap: 8, paddingTop: 12 }}>
+                          <KV
+                            rows={[
+                              ['Registration', m.registrationStatus],
+                              ['Payroll Deduction', m.applicable ? 'Active' : 'Disabled (₹0)'],
+                              ['Effective From', fdate(m.effectiveFrom)],
+                              ...(m.effectiveTo ? ([['Effective To', fdate(m.effectiveTo)]] as [string, any][]) : []),
+                              ['Official Source', m.sourceUrl ? <a key="u" href={m.sourceUrl} target="_blank" rel="noreferrer">{m.sourceName || m.sourceUrl}</a> : (m.sourceName || '—')],
+                              ...(m.verifiedBy ? ([['Verified By', `${m.verifiedBy}${m.verifiedAt ? ` (${fdate(m.verifiedAt)})` : ''}`]] as [string, any][]) : []),
+                            ]}
+                          />
+                          <p className="sm muted" style={{ margin: 0 }}>{m.reason}</p>
+                          {m.notes && <p className="sm muted" style={{ margin: 0 }}>{m.notes}</p>}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+
+            <Card title="Rule sets" actions={<button className="btn sm" onClick={() => openAddModal(d)}>Add effective-dated rule set</button>}>
+              <Table
+                rows={d.items}
+                empty="No custom rule sets stored; built-in DNAsset Chennai defaults apply."
+                cols={[
+                  { h: 'Effective from', f: (r: any) => fdate(r.effectiveFrom) },
+                  { h: 'Overall status', f: (r: any) => <Pill>{r.verified ? 'Verified' : 'Pending / Partial'}</Pill> },
+                  { h: 'Source', k: 'source' },
+                  { h: 'Notes', k: 'notes' },
+                ]}
+              />
+            </Card>
+
+            {dlg && form && (
+              <Modal title="New statutory rule set" wide onClose={close}>
+                <form
+                  className="form"
+                  onSubmit={async (ev) => {
+                    ev.preventDefault();
+                    let rules: any;
+                    try {
+                      rules = JSON.parse(form.rulesJson);
+                    } catch {
+                      throw new Error('Rules must be valid JSON.');
+                    }
+                    await act(
+                      () =>
+                        post('/payroll/rules', {
+                          effectiveFrom: form.effectiveFrom,
+                          effectiveTo: form.effectiveTo,
+                          source: form.source,
+                          notes: form.notes,
+                          ruleMeta: form.ruleMeta,
+                          rules,
+                        }),
+                      'Rule set added',
+                    );
+                    close();
+                  }}
+                >
+                  <label>
+                    <span>Effective from</span>
+                    <input type="date" required value={form.effectiveFrom} onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })} />
+                    <small className="muted">Must be after the latest locked payroll month.</small>
+                  </label>
+                  <label>
+                    <span>Effective to (optional)</span>
+                    <input type="date" value={form.effectiveTo} onChange={(e) => setForm({ ...form, effectiveTo: e.target.value })} />
+                  </label>
+                  <label className="full">
+                    <span>Summary of official source(s)</span>
+                    <textarea required value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} />
+                  </label>
+                  <label className="full">
+                    <span>Notes</span>
+                    <textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                  </label>
+
+                  {(['pf', 'esi', 'pt', 'tds'] as const).map((k) => {
+                    const m = form.ruleMeta[k];
+                    if (!m) return null;
+                    return (
+                      <div key={k} className="card full" style={{ padding: 12, display: 'grid', gap: 8 }}>
+                        <strong>{m.ruleName}</strong>
+                        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+                          <label style={{ flex: '1 1 180px' }}>
+                            <span>Verification status</span>
+                            <select value={m.verificationStatus} onChange={(e) => updateMetaField(k, 'verificationStatus', e.target.value)}>
+                              {RULE_STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+                            </select>
+                          </label>
+                          <label style={{ flex: '1 1 180px' }}>
+                            <span>Registration status</span>
+                            <input type="text" required value={m.registrationStatus} onChange={(e) => updateMetaField(k, 'registrationStatus', e.target.value)} />
+                          </label>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 20 }}>
+                            <input type="checkbox" checked={!!m.applicable} onChange={(e) => updateMetaField(k, 'applicable', e.target.checked)} />
+                            <span>Applicable &amp; Deduct</span>
+                          </label>
+                        </div>
+                        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+                          <label style={{ flex: '1 1 220px' }}>
+                            <span>Official source name</span>
+                            <input type="text" value={m.sourceName || ''} onChange={(e) => updateMetaField(k, 'sourceName', e.target.value)} />
+                          </label>
+                          <label style={{ flex: '1 1 220px' }}>
+                            <span>Official source URL</span>
+                            <input type="url" value={m.sourceUrl || ''} onChange={(e) => updateMetaField(k, 'sourceUrl', e.target.value)} />
+                          </label>
+                        </div>
+                        <label>
+                          <span>Applicability reason / verification notes</span>
+                          <input type="text" value={m.reason || ''} onChange={(e) => updateMetaField(k, 'reason', e.target.value)} />
+                        </label>
+                      </div>
+                    );
+                  })}
+
+                  <label className="full">
+                    <span>Rules (JSON, paise)</span>
+                    <textarea className="letter" required value={form.rulesJson} onChange={(e) => setForm({ ...form, rulesJson: e.target.value })} />
+                  </label>
+
+                  <div className="dlg-actions full">
+                    <button type="button" className="btn ghost" onClick={close}>Cancel</button>
+                    <button type="submit" className="btn primary">Save rule set</button>
+                  </div>
+                </form>
+              </Modal>
+            )}
+          </>
+        );
+      }}
     </Async>
   );
 }
@@ -122,10 +345,53 @@ function Adjustments() {
   const { opts } = useEmployeeOptions();
   const [dlg, open, close] = useDialog<any>();
   return (
-    <Card title="Payroll adjustments" actions={<button className="btn sm" onClick={() => open(true)}>New adjustment</button>}>
-      <p className="sm muted">Locked payroll cannot be changed. Corrections are recorded here and paid or recovered in the next regular run.</p>
-      <Async q={q}>{(d) => <Table rows={d.items} empty="No adjustments." cols={[{ h: 'Employee', f: (r: any) => r.employeeId?.name }, { h: 'For period', f: (r: any) => fmonth(r.sourcePeriod) }, { h: 'Amount', f: (r: any) => inr(r.amountPaise), num: true }, { h: 'Reason', k: 'reason' }, { h: 'Status', f: (r: any) => <Pill>{r.status}</Pill> }, { h: '', f: (r: any) => r.status === 'Pending' && <button className="btn sm ghost" onClick={() => act(() => post(`/payroll/adjustments/${r._id}/cancel`), 'Adjustment cancelled')}>Cancel</button> }]} />}</Async>
-      {dlg && <FormModal title="New payroll adjustment" onClose={close} fields={[{ n: 'employeeId', l: 'Employee', t: 'select', o: opts('Choose…'), req: true }, { n: 'sourcePeriod', l: 'Locked period being corrected', t: 'month', req: true }, { n: 'amount', l: 'Amount (₹; negative = recovery)', t: 'number', req: true, step: 1 }, { n: 'reason', l: 'Reason', t: 'textarea', req: true }]} onSubmit={(v) => act(() => post('/payroll/adjustments', v), 'Adjustment recorded')} />}
+    <Card title="Payroll adjustments" actions={<button className="btn sm" onClick={() => open({ kind: 'new' })}>New adjustment</button>}>
+      <p className="sm muted"></p>
+      <Async q={q}>{(d) => <Table rows={d.items} empty="No adjustments." cols={[{ h: 'Employee', f: (r: any) => r.employeeId?.name }, { h: 'For period', f: (r: any) => fmonth(r.sourcePeriod) }, { h: 'Amount', f: (r: any) => inr(r.amountPaise), num: true }, { h: 'Reason', k: 'reason' }, { h: 'Status', f: (r: any) => <Pill>{r.status}</Pill> }, { h: '', f: (r: any) => <div className="inline"><button type="button" className="btn sm" onClick={() => open({ kind: 'view', r })}>View</button>{r.status !== 'Applied' && <button type="button" className="btn sm" onClick={() => open({ kind: 'edit', r })}>Edit</button>}{r.status === 'Pending' && <button type="button" className="btn sm ghost" onClick={() => act(() => post(`/payroll/adjustments/${r._id}/cancel`), 'Adjustment cancelled')}>Cancel</button>}{r.status === 'Cancelled' && <button type="button" className="btn sm danger" onClick={() => open({ kind: 'delete', r })}>Delete</button>}</div> }]} />}</Async>
+      {dlg?.kind === 'view' && (
+        <Modal title="Payroll adjustment details" onClose={close}>
+          <KV
+            rows={[
+              ['Employee', dlg.r.employeeId?.name ? `${dlg.r.employeeId.name}${dlg.r.employeeId.code ? ` (${dlg.r.employeeId.code})` : ''}` : '—'],
+              ['For period', fmonth(dlg.r.sourcePeriod)],
+              ['Type', dlg.r.amountPaise < 0 ? 'Recovery' : 'Arrears / Addition'],
+              ['Amount', inr(dlg.r.amountPaise)],
+              ['Reason', dlg.r.reason || '—'],
+              ['Status', <Pill key="st">{dlg.r.status}</Pill>],
+              ...(dlg.r.createdAt ? [['Created at', fdt(dlg.r.createdAt)] as [string, string]] : []),
+              ...(dlg.r.appliedPeriod ? [['Applied in period', fmonth(dlg.r.appliedPeriod)] as [string, string]] : []),
+            ]}
+          />
+          {dlg.r.status !== 'Applied' && (
+            <div className="dlg-actions">
+              <button type="button" className="btn primary" onClick={() => open({ kind: 'edit', r: dlg.r })}>
+                Edit adjustment
+              </button>
+            </div>
+          )}
+        </Modal>
+      )}
+      {dlg?.kind === 'new' && <FormModal title="New payroll adjustment" onClose={close} fields={[{ n: 'employeeId', l: 'Employee', t: 'select', o: opts('Choose…'), req: true }, { n: 'sourcePeriod', l: 'Locked period being corrected', t: 'month', req: true }, { n: 'amount', l: 'Amount (₹; negative = recovery)', t: 'number', req: true, step: 1 }, { n: 'reason', l: 'Reason', t: 'textarea', req: true }]} onSubmit={(v) => act(() => post('/payroll/adjustments', v), 'Adjustment recorded')} />}
+      {dlg?.kind === 'edit' && (
+        <FormModal
+          title={`Edit adjustment · ${dlg.r.employeeId?.name || ''}`}
+          onClose={close}
+          initial={{
+            sourcePeriod: dlg.r.sourcePeriod,
+            amount: Math.round((dlg.r.amountPaise || 0) / 100),
+            reason: dlg.r.reason,
+            status: dlg.r.status,
+          }}
+          fields={[
+            { n: 'sourcePeriod', l: 'Locked period being corrected', t: 'month', req: true },
+            { n: 'amount', l: 'Amount (₹; negative = recovery)', t: 'number', req: true, step: 1 },
+            { n: 'status', l: 'Status', t: 'select', o: ['Pending', 'Cancelled'], req: true },
+            { n: 'reason', l: 'Reason', t: 'textarea', req: true },
+          ]}
+          onSubmit={(v) => act(() => patch(`/payroll/adjustments/${dlg.r._id}`, v), 'Adjustment updated')}
+        />
+      )}
+      {dlg?.kind === 'delete' && <Confirm title="Delete cancelled adjustment?" danger ok="Delete" message={`Remove cancelled adjustment for ${dlg.r.employeeId?.name || 'employee'} (${inr(dlg.r.amountPaise)})?`} onClose={close} onConfirm={() => act(() => del(`/payroll/adjustments/${dlg.r._id}`), 'Adjustment deleted')} />}
     </Card>
   );
 }

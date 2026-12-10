@@ -22,6 +22,22 @@ function IconBase({ size = 18, className, children, ...rest }: IconProps) {
   );
 }
 
+export const EyeIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+    <circle cx="12" cy="12" r="3" />
+  </IconBase>
+);
+
+export const EyeOffIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+    <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+    <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+    <line x1="2" x2="22" y1="2" y2="22" />
+  </IconBase>
+);
+
 export const LayoutDashboardIcon = (p: IconProps) => (
   <IconBase {...p}>
     <rect width="7" height="9" x="3" y="3" rx="1" />
@@ -301,16 +317,64 @@ export const CalendarDaysIcon = (p: IconProps) => (
   </IconBase>
 );
 
+export const MapPinIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
+    <circle cx="12" cy="10" r="3" />
+  </IconBase>
+);
+
+export const CrosshairIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <circle cx="12" cy="12" r="10" />
+    <line x1="22" x2="18" y1="12" y2="12" />
+    <line x1="6" x2="2" y1="12" y2="12" />
+    <line x1="12" x2="12" y1="6" y2="2" />
+    <line x1="12" x2="12" y1="22" y2="18" />
+  </IconBase>
+);
+
+export const BellIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+    <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+  </IconBase>
+);
+
+export const ClipboardListIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+    <path d="M12 11h4" />
+    <path d="M12 16h4" />
+    <path d="M8 11h.01" />
+    <path d="M8 16h.01" />
+  </IconBase>
+);
+
+export const MegaphoneIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <path d="m3 11 18-5v12L3 14v-3z" />
+    <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+  </IconBase>
+);
+
 const NAV_ICONS: Record<string, (p: IconProps) => React.JSX.Element> = {
   '/': LayoutDashboardIcon,
   '/me': UserCircleIcon,
   '/approvals': CheckCircle2Icon,
+  '/team-reports': BarChart3Icon,
   '/analytics': BarChart3Icon,
   '/planning': TargetIcon,
   '/recruitment': BriefcaseIcon,
   '/onboarding': UserCheckIcon,
   '/employees': UsersIcon,
+  '/employees/profiles': UserCircleIcon,
   '/attendance': ClockIcon,
+  '/work-locations': MapPinIcon,
+  '/tasks': ClipboardListIcon,
+  '/work-reports': TrendingUpIcon,
+  '/notifications': BellIcon,
   '/leave': CalendarIcon,
   '/payroll': WalletIcon,
   '/compliance': ShieldCheckIcon,

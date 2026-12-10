@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Async, Card, Confirm, FormModal, PageHead, Pill, Table, Tabs } from '../components/ui';
+import { Async, Card, Confirm, FormModal, Modal, PageHead, Pill, Table, Tabs } from '../components/ui';
 import { Balances, LEAVE_TYPES } from '../features/leave/LeaveBalances';
 import { useMe } from '../hooks/auth';
 import { useAction, useDialog, useGet } from '../hooks/data';
 import { del, post } from '../services/api';
-import { fdate, fmonth, shiftMonth, thisMonth, todayIST } from '../services/format';
+import { fdate, fdt, fmonth, shiftMonth, thisMonth, todayIST } from '../services/format';
 
 
 function Calendar({
@@ -68,63 +68,65 @@ function Calendar({
           const activeHoliday = d.holidays.find((h: any) => h.date === activeDate);
           const activeLeaves = d.leaves.filter((l: any) => l.from <= activeDate && l.to >= activeDate);
           return (
-            <>
-              <div className="cal-wrap">
-                <div className="cal">
-                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((x) => (
-                    <div className="h" key={x}>{x}</div>
-                  ))}
-                  {Array.from({ length: lead }).map((_, i) => (
-                    <div className="d-empty" key={'x' + i} aria-hidden="true" />
-                  ))}
-                  {Array.from({ length: days }).map((_, i) => {
-                    const date = `${m}-${String(i + 1).padStart(2, '0')}`;
-                    const wd = new Date(date + 'T00:00:00Z').getUTCDay();
-                    const hol = d.holidays.find((h: any) => h.date === date);
-                    const ls = d.leaves.filter((l: any) => l.from <= date && l.to >= date);
-                    const isOff = wd === 0 || wd === 6 || !!hol;
-                    const isToday = date === today;
-                    const isSelected = date === activeDate;
-                    return (
-                      <button
-                        type="button"
-                        key={date}
-                        onClick={() => setSelected(date)}
-                        aria-pressed={isSelected}
-                        aria-label={`${fdate(date)}${hol ? `, Holiday: ${hol.name}` : ''}${ls.length ? `, ${ls.length} leave entries` : ''}`}
-                        className={`d ${isOff ? 'off' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}`}
-                      >
-                        <div className="cal-d-head">
-                          <b>{i + 1}</b>
-                          {isToday && <span className="cal-today-tag">Today</span>}
-                        </div>
-                        <div className="cal-chips">
-                          {hol && <span className="chip info" title={hol.name}>{hol.name}</span>}
-                          {ls.slice(0, 2).map((l: any) => (
-                            <span
-                              key={l._id}
-                              className={`chip ${l.status === 'Approved' ? 'good' : 'warn'}`}
-                              title={`${l.employeeId?.name} · ${l.type} · ${l.status}`}
-                            >
-                              {l.employeeId?.name?.split(' ')[0]} {l.type}
-                            </span>
-                          ))}
-                          {ls.length > 2 && <span className="cal-more">+{ls.length - 2} more</span>}
-                        </div>
-                      </button>
-                    );
-                  })}
-                  {Array.from({ length: trail }).map((_, i) => (
-                    <div className="d-empty" key={'t' + i} aria-hidden="true" />
-                  ))}
+            <div className="cal-split">
+              <div className="cal-main">
+                <div className="cal-wrap">
+                  <div className="cal">
+                    {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((x) => (
+                      <div className="h" key={x}>{x}</div>
+                    ))}
+                    {Array.from({ length: lead }).map((_, i) => (
+                      <div className="d-empty" key={'x' + i} aria-hidden="true" />
+                    ))}
+                    {Array.from({ length: days }).map((_, i) => {
+                      const date = `${m}-${String(i + 1).padStart(2, '0')}`;
+                      const wd = new Date(date + 'T00:00:00Z').getUTCDay();
+                      const hol = d.holidays.find((h: any) => h.date === date);
+                      const ls = d.leaves.filter((l: any) => l.from <= date && l.to >= date);
+                      const isOff = wd === 0 || wd === 6 || !!hol;
+                      const isToday = date === today;
+                      const isSelected = date === activeDate;
+                      return (
+                        <button
+                          type="button"
+                          key={date}
+                          onClick={() => setSelected(date)}
+                          aria-pressed={isSelected}
+                          aria-label={`${fdate(date)}${hol ? `, Holiday: ${hol.name}` : ''}${ls.length ? `, ${ls.length} leave entries` : ''}`}
+                          className={`d ${isOff ? 'off' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}`}
+                        >
+                          <div className="cal-d-head">
+                            <b>{i + 1}</b>
+                            {isToday && <span className="cal-today-tag">Today</span>}
+                          </div>
+                          <div className="cal-chips">
+                            {hol && <span className="chip info" title={hol.name}>{hol.name}</span>}
+                            {ls.slice(0, 2).map((l: any) => (
+                              <span
+                                key={l._id}
+                                className={`chip ${l.status === 'Approved' ? 'good' : 'warn'}`}
+                                title={`${l.employeeId?.name} · ${l.type} · ${l.status}`}
+                              >
+                                {l.employeeId?.name?.split(' ')[0]} {l.type}
+                              </span>
+                            ))}
+                            {ls.length > 2 && <span className="cal-more">+{ls.length - 2} more</span>}
+                          </div>
+                        </button>
+                      );
+                    })}
+                    {Array.from({ length: trail }).map((_, i) => (
+                      <div className="d-empty" key={'t' + i} aria-hidden="true" />
+                    ))}
+                  </div>
                 </div>
-              </div>
 
-              <div className="cal-legend">
-                <span><i className="chip good">Approved</i> Approved leave</span>
-                <span><i className="chip warn">Pending</i> Pending leave</span>
-                <span><i className="chip info">Holiday</i> Holiday</span>
-                <span className="cal-legend-off"><i /> Weekend / Off</span>
+                <div className="cal-legend">
+                  <span><i className="chip good">Approved</i> Approved leave</span>
+                  <span><i className="chip warn">Pending</i> Pending leave</span>
+                  <span><i className="chip info">Holiday</i> Holiday</span>
+                  <span className="cal-legend-off"><i /> Weekend / Off</span>
+                </div>
               </div>
 
               <div className="cal-detail" aria-live="polite">
@@ -175,7 +177,7 @@ function Calendar({
                   <p className="muted sm">No leave requests scheduled for this date.</p>
                 )}
               </div>
-            </>
+            </div>
           );
         }}
       </Async>
@@ -209,7 +211,7 @@ export function Leave() {
     { h: 'Type', f: (r: any) => <span className="nowrap">{r.type}</span> },
     { h: 'Dates', f: (r: any) => <span className="nowrap">{`${fdate(r.from)}${r.to !== r.from ? ' – ' + fdate(r.to) : ''}${r.halfDay ? ' (half)' : ''}`}</span> },
     { h: 'Working days', k: 'days', num: true },
-    { h: 'Reason', k: 'reason' },
+    { h: 'Reason', f: (r: any) => <>{r.reason}{r.overlappingPeers?.length > 0 && <div className="sm" style={{ color: 'var(--warn)' }}>⚠ Overlaps with {r.overlappingPeers.join(', ')}</div>}</> },
     { h: 'Status', f: (r: any) => <><Pill>{r.status}</Pill>{r.decisionReason && <div className="sm muted">{r.decisionReason}</div>}</> },
     {
       h: '',
@@ -218,7 +220,9 @@ export function Leave() {
         return (
           <>
             {r.status === 'Pending' && !own && <><button className="btn sm" onClick={() => act(() => post(`/leave/${r._id}/approve`), 'Leave approved')}>Approve</button><button className="btn sm" onClick={() => open({ kind: 'reject', id: r._id })}>Reject</button></>}
+            {r.status === 'Rejected' && !own && role === 'hr' && <button className="btn sm" onClick={() => open({ kind: 'reconsider', id: r._id })}>Reconsider</button>}
             {(r.status === 'Pending' || r.status === 'Approved') && (own || role === 'hr') && <button className="btn sm ghost" onClick={() => open({ kind: 'cancel', id: r._id })}>Cancel</button>}
+            {r.history?.length > 0 && <button className="btn sm ghost" onClick={() => open({ kind: 'history', r })}>History</button>}
           </>
         );
       },
@@ -258,6 +262,21 @@ export function Leave() {
           onSubmit={(v) => act(() => post('/leave', { ...v, halfDay: !!v.halfDay }), 'Leave request submitted')} />
       )}
       {dlg?.kind === 'reject' && <Confirm title="Reject leave" message="The reason is shown to the employee." ok="Reject" danger reason="required" onClose={close} onConfirm={(reason) => act(() => post(`/leave/${dlg.id}/reject`, { reason }), 'Leave rejected')} />}
+      {dlg?.kind === 'reconsider' && <Confirm title="Reconsider leave request?" message="This moves the rejected leave request back to Pending Approval while preserving the rejection history." ok="Reconsider" reason="optional" onClose={close} onConfirm={(reason) => act(() => post(`/leave/${dlg.id}/reconsider`, { reason }), 'Leave reopened for review')} />}
+      {dlg?.kind === 'history' && (
+        <Modal title="Leave decision history" wide onClose={close}>
+          <Table
+            rows={[...(dlg.r.history || [])].reverse()}
+            empty="No decision history recorded."
+            cols={[
+              { h: 'When', f: (h: any) => fdt(h.at) },
+              { h: 'Action', f: (h: any) => <Pill>{h.action}</Pill> },
+              { h: 'By', f: (h: any) => `${h.byName || '—'} (${h.role || '—'})` },
+              { h: 'Note', f: (h: any) => h.note || '—' },
+            ]}
+          />
+        </Modal>
+      )}
       {dlg?.kind === 'cancel' && <Confirm title="Cancel leave" message="Cancelling releases the reserved balance." ok="Cancel leave" danger onClose={close} onConfirm={() => act(() => post(`/leave/${dlg.id}/cancel`), 'Leave cancelled')} />}
       {dlg?.kind === 'holiday' && <FormModal title="Add holiday" onClose={close} initial={dlg.date ? { date: dlg.date } : undefined} fields={[{ n: 'date', l: 'Date', t: 'date', req: true }, { n: 'name', l: 'Name', req: true }]} onSubmit={(v) => act(() => post('/holidays', v), 'Holiday added')} />}
     </>

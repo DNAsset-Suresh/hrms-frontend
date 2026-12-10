@@ -12,6 +12,7 @@ export function MyWorkspace() {
   const { refresh } = useAuth();
   const q = useGet<any>(me.employee ? '/employees/me' : null);
   const exits = useGet<any>(me.employee ? '/exits' : null);
+  const policies = useGet<any>(me.employee ? '/admin/policies' : null);
   const act = useAction();
   const [dlg, open, close] = useDialog<string>();
   const [ids, setIds] = useState<any>(null);
@@ -32,6 +33,38 @@ export function MyWorkspace() {
               <div className="row"><Link className="btn sm" to="/payroll">My payslips</Link><Link className="btn sm" to="/compensation">My compensation</Link></div>
             </Card>
             <Card title="Leave balance"><Balances /><Link className="btn sm" to="/leave">Apply or view requests</Link></Card>
+            <Card title="HR Policies & Acknowledgements">
+              <Async q={policies}>
+                {(pd) =>
+                  !pd.items?.length ? (
+                    <p className="sm muted">No active HR policies published.</p>
+                  ) : (
+                    <div style={{ display: 'grid', gap: 10 }}>
+                      {pd.items.map((p: any) => (
+                        <div key={p.id} style={{ borderBottom: '1px solid var(--line)', paddingBottom: 8, display: 'grid', gap: 4 }}>
+                          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                            <strong>{p.title} <span className="sm muted">v{p.version}</span></strong>
+                            <Pill>{p.acknowledgedByMe ? 'Acknowledged' : p.requiresAcknowledgement ? 'Pending' : 'Info'}</Pill>
+                          </div>
+                          {p.summary && <p className="sm muted" style={{ margin: 0 }}>{p.summary}</p>}
+                          {p.requiresAcknowledgement && !p.acknowledgedByMe && (
+                            <div>
+                              <button
+                                type="button"
+                                className="btn sm primary"
+                                onClick={() => act(() => post(`/admin/policies/${p.id}/acknowledge`), 'Policy acknowledged')}
+                              >
+                                Acknowledge Policy
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )
+                }
+              </Async>
+            </Card>
             <Card title="Separation">
               <Async q={exits}>
                 {(d) => {

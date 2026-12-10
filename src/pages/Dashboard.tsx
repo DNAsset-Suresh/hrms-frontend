@@ -369,6 +369,54 @@ export function Dashboard() {
                       </div>
                     </Card>
                   )}
+                  {me.user.role === 'hr' && (d.openCases > 0 || d.expiringDocuments > 0 || d.pendingChangeRequests > 0 || d.probationsEndingSoon?.length > 0) && (
+                    <Card title="HR Operations Alerts" actions={<Link className="btn sm" to="/approvals">Review</Link>}>
+                      <div className="list">
+                        {d.openCases > 0 && (
+                          <div>
+                            <span>Open Helpdesk Tickets</span>
+                            <Link className="sm" to="/cases">{d.openCases} open</Link>
+                          </div>
+                        )}
+                        {d.pendingChangeRequests > 0 && (
+                          <div>
+                            <span>Profile Change Requests</span>
+                            <Link className="sm" to="/approvals">{d.pendingChangeRequests} pending</Link>
+                          </div>
+                        )}
+                        {d.expiringDocuments > 0 && (
+                          <div>
+                            <span>Documents Expiring (30d)</span>
+                            <Link className="sm" to="/employees/profiles">{d.expiringDocuments} doc(s)</Link>
+                          </div>
+                        )}
+                        {d.probationsEndingSoon?.map((e: any) => (
+                          <div key={e.code}>
+                            <span>Probation ending: {e.name}</span>
+                            <span className="sm">{fdate(e.probationEndDate)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </Card>
+                  )}
+                  {me.user.role === 'manager' && d.teamStats && (
+                    <Card title="Team Operations" actions={<Link className="btn sm" to="/team-reports">Team Reports</Link>}>
+                      <div className="list">
+                        <div>
+                          <span>Open Team Tasks</span>
+                          <Link className="sm" to="/tasks">{d.teamStats.openTasks}{d.teamStats.overdueTasks > 0 ? ` (${d.teamStats.overdueTasks} overdue)` : ''}</Link>
+                        </div>
+                        <div>
+                          <span>Open Team Blockers / Issues</span>
+                          <Link className="sm" to="/work-reports">{d.teamStats.openWorkIssues} open</Link>
+                        </div>
+                        <div>
+                          <span>Late Arrivals Today</span>
+                          <Link className="sm" to="/attendance">{d.teamStats.lateToday}</Link>
+                        </div>
+                      </div>
+                    </Card>
+                  )}
                 </section>
               )}
 

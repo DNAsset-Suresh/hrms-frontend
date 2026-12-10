@@ -1,32 +1,42 @@
-import type { JSX } from 'react';
+import { lazy, Suspense, type ComponentType, type JSX } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { useAuth } from './hooks/auth';
+import { useAuth, useMe } from './hooks/auth';
 import { Layout, NAV } from './components/Layout';
-import { useMe } from './hooks/auth';
 import { Loading } from './components/ui';
 import { Login, SetupPassword } from './pages/Login';
-import { Dashboard } from './pages/Dashboard';
-import { MyWorkspace } from './pages/MyWorkspace';
-import { Approvals } from './pages/Approvals';
-import { Analytics } from './pages/Analytics';
-import { Planning } from './pages/Planning';
-import { Recruitment } from './pages/Recruitment';
-import { Onboarding } from './pages/Onboarding';
-import { Employees } from './pages/Employees';
-import { Attendance } from './pages/Attendance';
-import { Leave } from './pages/Leave';
-import { Payroll, PayslipPage } from './pages/Payroll';
-import { Compliance } from './pages/Compliance';
-import { Compensation } from './pages/Compensation';
-import { Expenses } from './pages/Expenses';
-import { Performance } from './pages/Performance';
-import { Learning } from './pages/Learning';
-import { Cases } from './pages/Cases';
-import { Assets } from './pages/Assets';
-import { Offboarding } from './pages/Offboarding';
-import { Audit } from './pages/Audit';
-import { Settings } from './pages/Settings';
-import { Help } from './pages/Help';
+
+const lazyPage = <T extends Record<string, any>>(loader: () => Promise<T>, name: keyof T) =>
+  lazy(() => loader().then((m) => ({ default: m[name] as ComponentType<any> })));
+
+const Dashboard = lazyPage(() => import('./pages/Dashboard'), 'Dashboard');
+const MyWorkspace = lazyPage(() => import('./pages/MyWorkspace'), 'MyWorkspace');
+const Approvals = lazyPage(() => import('./pages/Approvals'), 'Approvals');
+const Analytics = lazyPage(() => import('./pages/Analytics'), 'Analytics');
+const TeamReports = lazyPage(() => import('./pages/TeamReports'), 'TeamReports');
+const Planning = lazyPage(() => import('./pages/Planning'), 'Planning');
+const Recruitment = lazyPage(() => import('./pages/Recruitment'), 'Recruitment');
+const Onboarding = lazyPage(() => import('./pages/Onboarding'), 'Onboarding');
+const Employees = lazyPage(() => import('./pages/Employees'), 'Employees');
+const EmployeeProfiles = lazyPage(() => import('./pages/EmployeeProfiles'), 'EmployeeProfiles');
+const Attendance = lazyPage(() => import('./pages/Attendance'), 'Attendance');
+const WorkLocations = lazyPage(() => import('./pages/WorkLocations'), 'WorkLocations');
+const Leave = lazyPage(() => import('./pages/Leave'), 'Leave');
+const Payroll = lazyPage(() => import('./pages/Payroll'), 'Payroll');
+const PayslipPage = lazyPage(() => import('./pages/Payroll'), 'PayslipPage');
+const Compliance = lazyPage(() => import('./pages/Compliance'), 'Compliance');
+const Compensation = lazyPage(() => import('./pages/Compensation'), 'Compensation');
+const Expenses = lazyPage(() => import('./pages/Expenses'), 'Expenses');
+const Performance = lazyPage(() => import('./pages/Performance'), 'Performance');
+const Learning = lazyPage(() => import('./pages/Learning'), 'Learning');
+const Cases = lazyPage(() => import('./pages/Cases'), 'Cases');
+const Assets = lazyPage(() => import('./pages/Assets'), 'Assets');
+const Offboarding = lazyPage(() => import('./pages/Offboarding'), 'Offboarding');
+const Audit = lazyPage(() => import('./pages/Audit'), 'Audit');
+const Settings = lazyPage(() => import('./pages/Settings'), 'Settings');
+const Help = lazyPage(() => import('./pages/Help'), 'Help');
+const Notifications = lazyPage(() => import('./pages/Notifications'), 'Notifications');
+const Tasks = lazyPage(() => import('./pages/Tasks'), 'Tasks');
+const WorkReports = lazyPage(() => import('./pages/WorkReports'), 'WorkReports');
 
 function Protected() {
   const { me, loading } = useAuth();
@@ -50,7 +60,8 @@ function NotFound() {
 
 export function App() {
   return (
-    <Routes>
+    <Suspense fallback={<Loading />}>
+      <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/setup-password" element={<SetupPassword />} />
       <Route element={<Protected />}>
@@ -58,11 +69,16 @@ export function App() {
         <Route path="me" element={<Gate path="/me"><MyWorkspace /></Gate>} />
         <Route path="approvals" element={<Gate path="/approvals"><Approvals /></Gate>} />
         <Route path="analytics" element={<Gate path="/analytics"><Analytics /></Gate>} />
+        <Route path="team-reports" element={<Gate path="/team-reports"><TeamReports /></Gate>} />
         <Route path="planning" element={<Gate path="/planning"><Planning /></Gate>} />
         <Route path="recruitment" element={<Gate path="/recruitment"><Recruitment /></Gate>} />
         <Route path="onboarding" element={<Gate path="/onboarding"><Onboarding /></Gate>} />
+        <Route path="onboarding/:employeeId" element={<Gate path="/onboarding"><Onboarding /></Gate>} />
         <Route path="employees" element={<Gate path="/employees"><Employees /></Gate>} />
+        <Route path="employees/profiles" element={<Gate path="/employees/profiles"><EmployeeProfiles /></Gate>} />
+        <Route path="employees/profiles/:id" element={<Gate path="/employees/profiles"><EmployeeProfiles /></Gate>} />
         <Route path="attendance" element={<Gate path="/attendance"><Attendance /></Gate>} />
+        <Route path="work-locations" element={<Gate path="/work-locations"><WorkLocations /></Gate>} />
         <Route path="leave" element={<Gate path="/leave"><Leave /></Gate>} />
         <Route path="payroll" element={<Gate path="/payroll"><Payroll /></Gate>} />
         <Route path="payroll/payslip/:id" element={<PayslipPage />} />
@@ -77,8 +93,14 @@ export function App() {
         <Route path="audit" element={<Gate path="/audit"><Audit /></Gate>} />
         <Route path="settings" element={<Gate path="/settings"><Settings /></Gate>} />
         <Route path="help" element={<Gate path="/help"><Help /></Gate>} />
+        <Route path="notifications" element={<Gate path="/notifications"><Notifications /></Gate>} />
+        <Route path="tasks" element={<Gate path="/tasks"><Tasks /></Gate>} />
+        <Route path="tasks/:id" element={<Gate path="/tasks"><Tasks /></Gate>} />
+        <Route path="work-reports" element={<Gate path="/work-reports"><WorkReports /></Gate>} />
+        <Route path="work-reports/:id" element={<Gate path="/work-reports"><WorkReports /></Gate>} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
+    </Suspense>
   );
 }

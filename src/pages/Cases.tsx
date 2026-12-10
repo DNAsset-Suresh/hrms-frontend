@@ -23,7 +23,7 @@ function CaseView({ id, canManage, onClose }: { id: string; canManage: boolean; 
           const own = String(k.requesterId?._id) === me.employee?.id;
           return (
             <div className="stack">
-              <div className="inline"><b>{k.code}</b><Pill>{k.status}</Pill><span className="sm muted">{k.type}{k.confidential && ' · Confidential'} · {k.requesterId?.name} · {fdt(k.createdAt)}</span></div>
+              <div className="inline"><b>{k.code}</b><Pill>{k.status}</Pill><Pill>{k.priority || 'Medium'}</Pill><span className="sm muted">{k.type}{k.confidential && ' · Confidential'} · {k.requesterId?.name} · {fdt(k.createdAt)}</span></div>
               <h3>{k.subject}</h3>
               <p style={{ whiteSpace: 'pre-wrap' }}>{k.details}</p>
               {k.attachmentFileIds?.map((f: any) => <button key={f._id} className="link" onClick={() => act(() => openFile(f._id))}>📎 {f.filename}</button>)}
@@ -76,7 +76,7 @@ export function Cases() {
             <>
               {!d.canManage && me.user.role === 'hr' && <div className="alert info">You see only your own cases. An administrator can grant you case access in Settings → Accounts.</div>}
               {d.items.length === 0 ? <Empty>No cases.</Empty> : (
-                <Table rows={d.items} cols={[{ h: 'Case', f: (r: any) => <button className="link" onClick={() => open({ kind: 'view', id: r._id, canManage: d.canManage })}>{r.code}</button> }, { h: 'Subject', f: (r: any) => <>{r.subject} {r.confidential && <Pill kind="warn">Confidential</Pill>}</> }, { h: 'Type', k: 'type' }, ...(d.canManage ? [{ h: 'Requester', f: (r: any) => r.requesterId?.name }] : []), { h: 'Opened', f: (r: any) => fdt(r.createdAt) }, { h: 'Status', f: (r: any) => <Pill>{r.status}</Pill> }]} />
+                <Table rows={d.items} cols={[{ h: 'Case', f: (r: any) => <button className="link" onClick={() => open({ kind: 'view', id: r._id, canManage: d.canManage })}>{r.code}</button> }, { h: 'Subject', f: (r: any) => <>{r.subject} {r.confidential && <Pill kind="warn">Confidential</Pill>}</> }, { h: 'Type', k: 'type' }, { h: 'Priority', f: (r: any) => <Pill>{r.priority || 'Medium'}</Pill> }, ...(d.canManage ? [{ h: 'Requester', f: (r: any) => r.requesterId?.name }] : []), { h: 'Opened', f: (r: any) => fdt(r.createdAt) }, { h: 'Status', f: (r: any) => <Pill>{r.status}</Pill> }]} />
               )}
             </>
           )}
@@ -85,8 +85,8 @@ export function Cases() {
       {dlg?.kind === 'new' && (
         <FormModal title="Raise a case" ok="Submit" onClose={close}
           intro={!storage?.enabled && <div className="alert info">Attachments are off because private file storage is not configured.</div>}
-          fields={[{ n: 'type', l: 'Type', t: 'select', o: TYPES }, { n: 'subject', l: 'Subject', req: true }, { n: 'details', l: 'Details', t: 'textarea', req: true }, { n: 'file', l: 'Attachment (PDF, JPG, PNG up to 5 MB)', t: 'file', accept: '.pdf,.jpg,.jpeg,.png', disabled: !storage?.enabled, full: true }]}
-          onSubmit={async (v) => { const attachmentFileId = v.file ? await uploadFile(v.file, 'case') : undefined; await act(() => post('/cases', { type: v.type, subject: v.subject, details: v.details, attachmentFileId }), 'Case raised'); }} />
+          fields={[{ n: 'type', l: 'Type', t: 'select', o: TYPES }, { n: 'priority', l: 'Priority', t: 'select', o: ['Medium', 'Low', 'High'] }, { n: 'subject', l: 'Subject', req: true }, { n: 'details', l: 'Details', t: 'textarea', req: true }, { n: 'file', l: 'Attachment (PDF, JPG, PNG up to 5 MB)', t: 'file', accept: '.pdf,.jpg,.jpeg,.png', disabled: !storage?.enabled, full: true }]}
+          onSubmit={async (v) => { const attachmentFileId = v.file ? await uploadFile(v.file, 'case') : undefined; await act(() => post('/cases', { type: v.type, priority: v.priority || 'Medium', subject: v.subject, details: v.details, attachmentFileId }), 'Case raised'); }} />
       )}
       {dlg?.kind === 'view' && <CaseView id={dlg.id} canManage={dlg.canManage} onClose={close} />}
     </>

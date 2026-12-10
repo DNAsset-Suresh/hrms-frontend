@@ -11,7 +11,12 @@ export function Approvals() {
   const q = useGet<any>(`/approvals?status=${tab}`);
   const act = useAction();
   const [dlg, open, close] = useDialog<any>();
-  const approve = (r: any) => (r.kind === 'resignation' ? open({ kind: 'resign', r }) : act(() => post(`${PATH[r.kind]}/${r.id}/approve`), 'Approved'));
+  const approve = (r: any) =>
+    r.kind === 'resignation'
+      ? open({ kind: 'resign', r })
+      : r.kind === 'profile_change'
+        ? act(() => post(`/employees/${r.employeeId}/change-requests/${r.id}/decide`, { decision: 'approve' }), 'Profile change approved')
+        : act(() => post(`${PATH[r.kind]}/${r.id}/approve`), 'Approved');
   return (
     <>
       <PageHead title="Approvals" desc="" />
@@ -35,7 +40,17 @@ export function Approvals() {
       </Async>
       {dlg?.kind === 'reject' && (
         <Confirm title={`Reject ${dlg.r.kind}`} message={<>{dlg.r.requester.name}: {dlg.r.summary}</>} ok="Reject" danger reason="required" onClose={close}
-          onConfirm={(reason) => act(() => (dlg.r.kind === 'resignation' ? post(`/exits/${dlg.r.id}/decide`, { decision: 'reject', reason }) : post(`${PATH[dlg.r.kind]}/${dlg.r.id}/reject`, { reason })), 'Rejected')} />
+          onConfirm={(reason) =>
+            act(
+              () =>
+                dlg.r.kind === 'resignation'
+                  ? post(`/exits/${dlg.r.id}/decide`, { decision: 'reject', reason })
+                  : dlg.r.kind === 'profile_change'
+                    ? post(`/employees/${dlg.r.employeeId}/change-requests/${dlg.r.id}/decide`, { decision: 'reject', note: reason })
+                    : post(`${PATH[dlg.r.kind]}/${dlg.r.id}/reject`, { reason }),
+              'Rejected',
+            )
+          } />
       )}
       {dlg?.kind === 'resign' && (
         <FormModal title={`Approve resignation · ${dlg.r.requester.name}`} onClose={close} ok="Approve"

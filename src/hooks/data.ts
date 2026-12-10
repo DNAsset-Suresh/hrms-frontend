@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { get } from '../services/api';
 import { useToast } from '../components/ui';
 
@@ -24,5 +24,7 @@ export function useAction() {
 /** Holds which dialog is open: `const [dlg, open, close] = useDialog<...>()`. */
 export function useDialog<T = any>() {
   const [state, setState] = useState<T | null>(null);
-  return [state, (v: T) => setState(v), () => setState(null)] as const;
+  const open = useCallback((v: T) => setState(v), []);
+  const close = useCallback(() => setState(null), []);
+  return [state, open, close] as const;
 }

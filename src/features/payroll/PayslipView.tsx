@@ -1,13 +1,21 @@
 import { fmonth, inr } from '../../services/format';
+import logoDark from '../../assets/dnasset-logo.png';
+import logoWhite from '../../assets/dnasset-logo-white.png';
 
 export function PayslipView({ line, company }: { line: any; company?: string }) {
   const s = line.snapshot;
   const earn: [string, number][] = [['Basic', line.earnings.basic], ['House rent allowance', line.earnings.hra], ['Special allowance', line.earnings.special]];
-  const ded: [string, number][] = [['Provident fund (12%)', line.deductions.pf], ['ESI (0.75%)', line.deductions.esi], ['Professional tax', line.deductions.pt], ['Income tax (TDS)', line.deductions.tds]];
+  const ded: [string, number][] = [['Provident fund', line.deductions.pf], ['ESI', line.deductions.esi], ['Professional tax', line.deductions.pt], ['Income tax (TDS)', line.deductions.tds]];
   return (
     <div className="slip" id="payslip">
       <div className="slip-h">
-        <div><b style={{ fontFamily: 'var(--f-display)', fontSize: '1.4rem' }}>{company || 'DNAsset'}</b><div className="sm muted">Payslip for {fmonth(line.period)}</div></div>
+        <div>
+          <span className="login-logo" style={{ maxWidth: 165, marginBottom: 4 }}>
+            <img className="logo-for-light" src={logoDark} alt={company || 'DNAsset'} style={{ maxHeight: 44 }} />
+            <img className="logo-for-dark" src={logoWhite} alt={company || 'DNAsset'} style={{ maxHeight: 44 }} />
+          </span>
+          <div className="sm muted">Payslip for {fmonth(line.period)}</div>
+        </div>
         <div className="sm slip-emp">{s.name} · <span className="mono">{s.code}</span><br />{s.designation}, {s.dept}</div>
       </div>
       <div className="slip-cols">

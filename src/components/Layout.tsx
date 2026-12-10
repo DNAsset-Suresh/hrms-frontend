@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth, useMe } from '../hooks/auth';
 import { useGet } from '../hooks/data';
 import { initials, ROLE_LABEL, safeDisplayName } from '../services/format';
+import { NotificationBell } from './NotificationBell';
 import logo from '../assets/dnasset-logo-white.png';
 import {
   ChevronDownIcon,
@@ -23,9 +24,9 @@ const MG: Role[] = ['hr', 'manager'];
 const HR: Role[] = ['hr'];
 /** Navigation mirrors the reference. Hiding links is convenience only: the API enforces every permission. */
 export const NAV: ([string] | [string, string, Role[], boolean?])[] = [
-  ['Overview'], ['/', 'Dashboard', ALL], ['/me', 'My workspace', ALL, true], ['/approvals', 'Approvals', MG], ['/analytics', 'Analytics', HR],
-  ['Talent'], ['/planning', 'Workforce planning', HR], ['/recruitment', 'Recruitment', HR], ['/onboarding', 'Onboarding', ALL], ['/employees', 'Employees', MG],
-  ['Time'], ['/attendance', 'Attendance', ALL], ['/leave', 'Leave', ALL],
+  ['Overview'], ['/', 'Dashboard', ALL], ['/me', 'My workspace', ALL, true], ['/tasks', 'Tasks', ALL], ['/work-reports', 'Work progress & issues', ALL], ['/approvals', 'Approvals', MG], ['/team-reports', 'Team reports', MG], ['/analytics', 'Analytics', HR],
+  ['Talent'], ['/planning', 'Workforce planning', HR], ['/recruitment', 'Recruitment', HR], ['/onboarding', 'Onboarding', ALL], ['/employees/profiles', 'Employee profiles', ALL],
+  ['Time'], ['/attendance', 'Attendance', ALL], ['/work-locations', 'Work locations', HR], ['/leave', 'Leave', ALL],
   ['Pay'], ['/payroll', 'Payroll', ALL], ['/compliance', 'Statutory compliance', HR], ['/compensation', 'Compensation & benefits', ALL], ['/expenses', 'Expenses', ALL],
   ['Growth'], ['/performance', 'Performance', ALL], ['/learning', 'Learning', ALL],
   ['Workplace'], ['/cases', 'Helpdesk & cases', ALL], ['/assets', 'Assets', ALL], ['/offboarding', 'Offboarding', ALL],
@@ -130,7 +131,7 @@ export function Layout() {
             return (
               <div key={path} style={{ display: 'contents' }}>
                 {g && <div className="nav-g">{g}</div>}
-                <NavLink to={path} end={path === '/'} className={({ isActive }) => `nav-i ${isActive ? 'on' : ''}`}>
+                <NavLink to={path} end={path === '/' || path === '/employees'} className={({ isActive }) => `nav-i ${isActive ? 'on' : ''}`}>
                   <span className="nav-l">
                     <NavIcon path={path} size={16} />
                     <span>{label}</span>
@@ -183,6 +184,7 @@ export function Layout() {
             {theme === 'dark' ? <MoonIcon size={14} /> : <SunIcon size={14} />}
             <span>{theme === 'dark' ? 'Dark' : 'Light'}</span>
           </button>
+          <NotificationBell />
           <div className="user-wrap" ref={userMenuRef}>
             <button
               type="button"

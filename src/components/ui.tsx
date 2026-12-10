@@ -1,25 +1,69 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { createContext, useContext, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../services/api';
+import { EyeIcon, EyeOffIcon } from './Icons';
+
+export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const [show, setShow] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <div className="pw-wrap">
+      <input ref={inputRef} {...props} type={show ? 'text' : 'password'} />
+      <button
+        type="button"
+        className="pw-eye"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          setShow((v) => !v);
+          requestAnimationFrame(() => {
+            const el = inputRef.current;
+            if (!el) return;
+            el.focus();
+            const len = el.value.length;
+            el.setSelectionRange(len, len);
+          });
+        }}
+        aria-label={show ? 'Hide password' : 'Show password'}
+        title={show ? 'Hide password' : 'Show password'}
+      >
+        {show ? <EyeOffIcon size={17} /> : <EyeIcon size={17} />}
+      </button>
+    </div>
+  );
+}
 
 // ---------------- Status pill ----------------
 export function statusKind(s: string) {
   const v = String(s).toLowerCase();
   if (/reject|absent|exited|cancel|lop|overdue|withdrawn|missing|declined|disabled|retired|damaged|lost/.test(v)) return 'bad';
-  if (/approved|active|present|paid|locked|done|hired|resolved|completed|filed|closed|returned|enrolled|reviewed|settled|assigned|accepted|ready|ok|in stock|filled/.test(v)) return 'good';
-  if (/pending|submitted|draft|notice|open|progress|interview|screen|offer|wfh|half|invited|repair|hold|sent|self-assessed|goals submitted/.test(v)) return 'warn';
+  if (/verified|approved|active|present|paid|locked|done|hired|resolved|completed|filed|closed|returned|enrolled|reviewed|settled|assigned|accepted|ready|ok|in stock|filled/.test(v)) return 'good';
+  if (/outside|flagged|unavailable|pending|submitted|draft|notice|open|progress|interview|screen|offer|wfh|half|invited|repair|hold|sent|self-assessed|goals submitted/.test(v)) return 'warn';
   return 'info';
 }
 export const Pill = ({ children, kind }: { children: ReactNode; kind?: string }) => <span className={`pill ${kind ?? statusKind(String(children))}`}>{children}</span>;
 
 // ---------------- Layout helpers ----------------
 export function PageHead({ title, desc, actions }: { title: string; desc?: ReactNode; actions?: ReactNode }) {
+  const { pathname } = useLocation();
+  const nav = useNavigate();
   useEffect(() => {
     document.title = `${title} · DNAsset HRMS`;
   }, [title]);
   return (
     <div className="phead">
       <div>
+        {pathname !== '/' && (
+          <div className="no-print" style={{ marginBottom: 6 }}>
+            <button
+              type="button"
+              className="btn sm ghost"
+              onClick={() => (window.history.length > 1 ? nav(-1) : nav('/'))}
+              aria-label="Go back"
+            >
+              ← Back
+            </button>
+          </div>
+        )}
         <h1>{title}</h1>
         {desc && <p>{desc}</p>}
       </div>
@@ -225,6 +269,8 @@ export type Field = {
   html?: ReactNode;
   accept?: string;
   disabled?: boolean;
+  uppercaseAlnum?: boolean;
+  maxLength?: number;
 };
 export function FormFields({ fields, values, set }: { fields: Field[]; values: Record<string, any>; set: (n: string, v: any) => void }) {
   return (
@@ -242,7 +288,8 @@ export function FormFields({ fields, values, set }: { fields: Field[]; values: R
         else if (f.t === 'checkbox') input = <label className="chk"><input type="checkbox" id={id} checked={!!v} onChange={(e) => set(f.n, e.target.checked)} /> {f.help}</label>;
         else if (f.t === 'static') input = <div>{f.html}</div>;
         else if (f.t === 'file') input = <input id={id} type="file" accept={f.accept} disabled={f.disabled} onChange={(e) => set(f.n, e.target.files?.[0] || null)} />;
-        else input = <input id={id} type={f.t || 'text'} value={v} required={f.req} min={f.min} max={f.max} step={f.step} placeholder={f.ph} disabled={f.disabled} autoComplete="off" onChange={(e) => set(f.n, e.target.value)} />;
+        else if (f.t === 'password') input = <PasswordInput id={id} value={v} required={f.req} placeholder={f.ph} disabled={f.disabled} autoComplete="off" onChange={(e) => set(f.n, e.target.value)} />;
+        else input = <input id={id} type={f.t || 'text'} value={v} required={f.req} min={f.min} max={f.max} step={f.step} maxLength={f.maxLength} placeholder={f.ph} disabled={f.disabled} autoComplete="off" onChange={(e) => set(f.n, f.uppercaseAlnum ? e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') : e.target.value)} />;
         return (
           <div key={f.n} className={`fld ${f.full || f.t === 'textarea' || f.t === 'static' ? 'full' : ''}`}>
             {f.l && f.t !== 'checkbox' && <label htmlFor={id}>{f.l}{f.req && <span className="req"> *</span>}</label>}

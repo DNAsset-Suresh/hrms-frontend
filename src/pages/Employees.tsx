@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { Async, Confirm, FormFields, FormModal, KV, Modal, PageHead, Pill, Table, type Field } from '../components/ui';
+import { Async, FormFields, Modal, PageHead, Pill, Table, type Field } from '../components/ui';
 import { SetupLinkNotice } from '../features/accounts/SetupLinkNotice';
 import { useMe } from '../hooks/auth';
 import { useAction, useDialog, useGet } from '../hooks/data';
-import { useEmployeeOptions, useSettings } from '../hooks/options';
-import { del, patch, post, ApiError } from '../services/api';
-import { fdate, inr, ROLE_LABEL } from '../services/format';
+import { useEmployeeOptions, useSettings, useWorkLocationOptions } from '../hooks/options';
+import { post, ApiError } from '../services/api';
+import { fdate, inr } from '../services/format';
 
 export interface ExtractedResumeData {
   sourceFile: string;
@@ -697,7 +697,7 @@ export function parseResumeText(
   };
 }
 
-export function employeeFields(settings: any, mgrOpts: [string, string][], create: boolean): Field[] {
+export function employeeFields(settings: any, mgrOpts: [string, string][], create: boolean, workLocOpts: [string, string][] = [['', 'None']]): Field[] {
   return [
     { n: 'name', l: 'Full name', req: true },
     { n: 'email', l: 'Work email', t: 'email', req: true },
@@ -707,88 +707,22 @@ export function employeeFields(settings: any, mgrOpts: [string, string][], creat
     ...(create ? [{ n: 'doj', l: 'Date of joining', t: 'date', req: true } as Field] : []),
     { n: 'dept', l: 'Department', t: 'select', o: settings?.departments || [] },
     { n: 'designation', l: 'Designation', req: true },
+    { n: 'employmentType', l: 'Employment type', t: 'select', o: ['Full-Time', 'Part-Time', 'Contract', 'Intern'] },
+    { n: 'status', l: 'Employment status', t: 'select', o: create ? ['Active', 'On Probation'] : ['Active', 'On Probation', 'Notice Period', 'Notice', 'Resigned', 'Inactive'] },
+    { n: 'probationMonths', l: 'Probation period (months)', t: 'number', min: 0, max: 36 },
+    ...(create ? [] : [{ n: 'probationEndDate', l: 'Probation end date', t: 'date' } as Field, { n: 'confirmationDate', l: 'Confirmation date', t: 'date' } as Field]),
     { n: 'managerId', l: 'Reporting manager', t: 'select', o: mgrOpts },
     { n: 'role', l: 'Application role', t: 'select', o: [['employee', 'Employee'], ['manager', 'Manager'], ['hr', 'HR admin']] },
     { n: 'state', l: 'Work state (for PT)', t: 'select', o: settings?.workStates || [] },
+    { n: 'workLocationId', l: 'Work location (GPS geofence)', t: 'select', o: workLocOpts },
     ...(create ? [{ n: 'ctc', l: 'Annual CTC (₹)', t: 'number', min: 0, step: 1000, req: true, help: 'Later changes go through Compensation → revisions.' } as Field] : []),
-    { n: 'pan', l: 'PAN', ph: 'ABCDE1234F' },
+    { n: 'pan', l: 'PAN', ph: 'ABCDE1234F', uppercaseAlnum: true, maxLength: 10 },
     { n: 'uan', l: 'UAN', ph: '12 digits' },
     { n: 'esic', l: 'ESI IP number', ph: '10 digits, if ESI applies' },
     { n: 'bankAccount', l: 'Bank account number', ph: '9–18 digits' },
-    { n: 'ifsc', l: 'IFSC', ph: 'HDFC0001234' },
+    { n: 'ifsc', l: 'IFSC', ph: 'HDFC0001234', uppercaseAlnum: true, maxLength: 11 },
     { n: 'address', l: 'Address', t: 'textarea' },
   ];
-}
-
-export function EmployeeDetail({ id, onClose }: { id: string; onClose: () => void }) {
-  const me = useMe();
-  const q = useGet<any>(`/employees/${id}`);
-  const act = useAction();
-  const [reveal, setReveal] = useState<any>(null);
-  const [link, setLink] = useState('');
-  const [edit, setEdit] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const settings = useSettings();
-  const { opts } = useEmployeeOptions(me.user.role === 'hr');
-  return (
-    <Modal title="Employee" onClose={onClose} wide>
-      <Async q={q}>
-        {(e) => (
-          <>
-            <div className="row"><h2>{e.name}</h2><span className="mono">{e.code}</span><Pill>{e.status}</Pill></div>
-            <KV rows={[
-              ['Designation', e.designation], ['Department', e.dept], ['Manager', e.manager ? `${e.manager.name} (${e.manager.code})` : ''], ['Role', ROLE_LABEL[e.role]],
-              ['Email', e.email], ['Mobile', e.phone], ['Gender', e.gender], ['Joined', fdate(e.doj)], ['Work state', e.state], ['Last working day', e.lwd ? fdate(e.lwd) : ''],
-              ...(!e.restricted ? ([
-                ['Date of birth', fdate(e.dob)], ['Annual CTC (today)', inr(e.ctcPaise)], ['PAN', reveal?.pan ?? e.pan], ['UAN', reveal?.uan ?? e.uan], ['ESI IP', reveal?.esic ?? e.esic], ['Bank account', reveal?.bankAccount ?? e.bankAccount], ['IFSC', e.ifsc], ['Address', e.address],
-              ] as [string, any][]) : []),
-              ...(e.account ? ([['Login account', <Pill key="a">{e.account.status}</Pill>]] as [string, any][]) : []),
-            ]} />
-            {e.restricted && <p className="sm muted">Pay, bank and statutory identifiers are visible only to HR and the employee.</p>}
-            {link && <SetupLinkNotice url={link} />}
-            <div className="row">
-              {!e.restricted && !reveal && <button className="btn sm" onClick={async () => setReveal(await act(() => post(`/employees/${id}/reveal`)))}>Show full identifiers (audited)</button>}
-              {me.user.role === 'hr' && e.status !== 'Exited' && <button className="btn sm" onClick={() => setEdit(true)}>Edit</button>}
-              {me.user.role === 'hr' && e.account && e.account.status !== 'disabled' && String(e.id) !== me.employee?.id && (
-                <button className="btn sm" onClick={async () => { const r: any = await act(() => post(`/users/${e.account.id}/invite`), 'Setup link issued'); setLink(r.setupUrl); }}>
-                  {e.account.status === 'active' ? 'Reset password (new link)' : 'Issue setup link'}
-                </button>
-              )}
-              {me.user.role === 'hr' && <Link className="btn sm" to={`/compensation?employee=${id}`}>Compensation</Link>}
-              <Link className="btn sm" to={`/attendance`}>Attendance</Link>
-              {me.user.role === 'hr' && String(e.id) !== me.employee?.id && (
-                <button type="button" className="btn sm danger" onClick={() => setConfirmDelete(true)}>Delete</button>
-              )}
-            </div>
-            {confirmDelete && (
-              <Confirm
-                title={`Delete ${e.name}`}
-                message={`Permanently delete ${e.name} (${e.code}), their login account, and associated records? This cannot be undone.`}
-                ok="Delete employee"
-                danger
-                onClose={() => setConfirmDelete(false)}
-                onConfirm={async () => {
-                  await act(() => del(`/employees/${id}`), 'Employee deleted');
-                  onClose();
-                }}
-              />
-            )}
-            {edit && (
-              <FormModal title={`Edit ${e.name}`} wide onClose={() => setEdit(false)} initial={{ ...e, pan: '', uan: '', esic: '', bankAccount: '', managerId: e.managerId || '' }}
-                intro={<p className="sm muted">Identifier fields are blank for safety; leave blank to keep current values.</p>}
-                fields={employeeFields(settings.data, opts('No manager').filter(([v]) => v !== id), false)}
-                onSubmit={(v) => {
-                  const body: any = { ...v, version: e.version };
-                  for (const k of ['pan', 'uan', 'esic', 'bankAccount']) if (!body[k]) delete body[k];
-                  for (const k of ['id', 'code', 'status', 'lwd', 'manager', 'account', 'restricted', 'ctcPaise', 'doj']) delete body[k];
-                  return act(() => patch(`/employees/${id}`, body), 'Employee updated');
-                }} />
-            )}
-          </>
-        )}
-      </Async>
-    </Modal>
-  );
 }
 
 export function AddEmployeeModal({
@@ -796,17 +730,24 @@ export function AddEmployeeModal({
   onCreated,
   settings,
   mgrOpts,
+  workLocOpts,
 }: {
   onClose: () => void;
   onCreated: (setupUrl: string) => void;
   settings: any;
   mgrOpts: [string, string][];
+  workLocOpts: [string, string][];
 }) {
   const [values, setValues] = useState<Record<string, any>>(() => ({
     role: 'employee',
+    employmentType: 'Full-Time',
+    status: 'Active',
+    probationMonths: 6,
+    createLogin: true,
     state: settings?.workStates?.[0] || 'Karnataka',
     dept: settings?.departments?.[0] || 'Engineering',
     managerId: '',
+    workLocationId: '',
   }));
   const [extracting, setExtracting] = useState(false);
   const [extractProgress, setExtractProgress] = useState('');
@@ -819,7 +760,7 @@ export function AddEmployeeModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const act = useAction();
 
-  const fields = employeeFields(settings, mgrOpts, true);
+  const fields = employeeFields(settings, mgrOpts, true, workLocOpts);
 
   const setField = (n: string, v: any) => {
     manualEdits.current.add(n);
@@ -951,8 +892,15 @@ export function AddEmployeeModal({
     setBusy(true);
     setErr('');
     try {
-      const res: any = await act(() => post('/employees', values), 'Employee created');
-      onCreated(res.setupUrl);
+      const payload = {
+        ...values,
+        probationMonths:
+          values.probationMonths !== undefined && values.probationMonths !== '' && values.probationMonths !== null
+            ? Number(values.probationMonths)
+            : undefined,
+      };
+      const res: any = await act(() => post('/employees', payload), 'Employee created');
+      if (res.setupUrl) onCreated(res.setupUrl);
       onClose();
     } catch (ex: any) {
       setErr(ex instanceof ApiError || ex instanceof Error ? ex.message : 'Could not create employee. Try again.');
@@ -1068,6 +1016,15 @@ export function AddEmployeeModal({
 
         <FormFields fields={fields} values={values} set={setField} />
 
+        <label className="full" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <input
+            type="checkbox"
+            checked={values.createLogin !== false}
+            onChange={(e) => setField('createLogin', e.target.checked)}
+          />
+          <span>Create login account now (uncheck to create an employee record without login access and activate later)</span>
+        </label>
+
         {err && <div className="form-err full" role="alert">{err}</div>}
 
         <div className="dlg-actions full">
@@ -1084,10 +1041,27 @@ export function Employees() {
   const [q, setQ] = useState('');
   const [dept, setDept] = useState('');
   const [status, setStatus] = useState('Current');
+  const [employmentType, setEmploymentType] = useState('');
+  const [workLocationId, setWorkLocationId] = useState('');
+  const [managerId, setManagerId] = useState('');
+  const [loginAccess, setLoginAccess] = useState('');
+  const [dojFrom, setDojFrom] = useState('');
+  const [dojTo, setDojTo] = useState('');
   const [page, setPage] = useState(1);
   const settings = useSettings();
   const { opts } = useEmployeeOptions(me.user.role === 'hr');
-  const list = useGet<any>(`/employees?page=${page}&limit=25&status=${status}${dept ? `&dept=${encodeURIComponent(dept)}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`);
+  const { opts: workLocOpts } = useWorkLocationOptions(me.user.role === 'hr');
+  const queryUrl =
+    `/employees?page=${page}&limit=25&status=${status}` +
+    `${dept ? `&dept=${encodeURIComponent(dept)}` : ''}` +
+    `${employmentType ? `&employmentType=${encodeURIComponent(employmentType)}` : ''}` +
+    `${workLocationId ? `&workLocationId=${encodeURIComponent(workLocationId)}` : ''}` +
+    `${managerId ? `&managerId=${encodeURIComponent(managerId)}` : ''}` +
+    `${loginAccess ? `&loginAccess=${encodeURIComponent(loginAccess)}` : ''}` +
+    `${dojFrom ? `&dojFrom=${encodeURIComponent(dojFrom)}` : ''}` +
+    `${dojTo ? `&dojTo=${encodeURIComponent(dojTo)}` : ''}` +
+    `${q ? `&q=${encodeURIComponent(q)}` : ''}`;
+  const list = useGet<any>(queryUrl);
   const [dlg, open, close] = useDialog<any>();
   const [link, setLink] = useState('');
   const [sp, setSp] = useSearchParams();
@@ -1097,9 +1071,32 @@ export function Employees() {
       setSp({}, { replace: true });
     }
   }, [sp, setSp, me.user.role, open]);
+
+  const resetFilters = () => {
+    setQ('');
+    setDept('');
+    setStatus('Current');
+    setEmploymentType('');
+    setWorkLocationId('');
+    setManagerId('');
+    setLoginAccess('');
+    setDojFrom('');
+    setDojTo('');
+    setPage(1);
+  };
+
   return (
     <>
-      <PageHead title="Employees" desc={me.user.role === 'hr' ? '' : 'Your direct reports. Pay and statutory identifiers are not shown to managers.'} actions={me.user.role === 'hr' && <button className="btn primary" onClick={() => open({ kind: 'add' })}>Add employee</button>} />
+      <PageHead
+        title="Employee List"
+        desc={me.user.role === 'hr' ? '' : ''}
+        actions={
+          <div className="row">
+            <Link className="btn" to="/employees/profiles">Employee Profiles</Link>
+            {me.user.role === 'hr' && <button className="btn primary" onClick={() => open({ kind: 'add' })}>Add employee</button>}
+          </div>
+        }
+      />
       {link && <SetupLinkNotice url={link} />}
       <div className="filters">
         <input type="search" placeholder="Search name, email, ID, designation" aria-label="Search employees" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
@@ -1108,8 +1105,32 @@ export function Employees() {
           {(settings.data?.departments || []).map((d: string) => <option key={d}>{d}</option>)}
         </select>
         <select aria-label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
-          {['Current', 'Active', 'Notice', 'Exited', 'All'].map((s) => <option key={s}>{s}</option>)}
+          {['Current', 'Active', 'On Probation', 'Notice Period', 'Notice', 'Resigned', 'Inactive', 'Exited', 'All'].map((s) => <option key={s}>{s}</option>)}
         </select>
+        <select aria-label="Employment type" value={employmentType} onChange={(e) => { setEmploymentType(e.target.value); setPage(1); }}>
+          <option value="">All types</option>
+          {['Full-Time', 'Part-Time', 'Contract', 'Intern'].map((t) => <option key={t}>{t}</option>)}
+        </select>
+        {me.user.role === 'hr' && (
+          <>
+            <select aria-label="Work location" value={workLocationId} onChange={(e) => { setWorkLocationId(e.target.value); setPage(1); }}>
+              {workLocOpts('All work locations').map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
+            </select>
+            <select aria-label="Reporting manager" value={managerId} onChange={(e) => { setManagerId(e.target.value); setPage(1); }}>
+              {opts('All managers').map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
+            </select>
+          </>
+        )}
+        <select aria-label="Login access" value={loginAccess} onChange={(e) => { setLoginAccess(e.target.value); setPage(1); }}>
+          <option value="">All login statuses</option>
+          <option value="active">Login: Active</option>
+          <option value="invited">Login: Invited</option>
+          <option value="disabled">Login: Disabled</option>
+          <option value="none">Login: No account</option>
+        </select>
+        <input type="date" aria-label="Joined from" title="Joined from" value={dojFrom} onChange={(e) => { setDojFrom(e.target.value); setPage(1); }} />
+        <input type="date" aria-label="Joined to" title="Joined to" value={dojTo} onChange={(e) => { setDojTo(e.target.value); setPage(1); }} />
+        <button type="button" className="btn sm ghost" onClick={resetFilters}>Reset</button>
       </div>
       <Async q={list}>
         {(d) => (
@@ -1118,12 +1139,15 @@ export function Employees() {
               rows={d.items}
               cols={[
                 { h: 'ID', f: (r: any) => <span className="mono">{r.code}</span> },
-                { h: 'Name', f: (r: any) => <button className="btn ghost sm" onClick={() => open({ kind: 'view', id: r.id })}>{r.name}</button> },
+                { h: 'Name', f: (r: any) => <Link className="btn ghost sm" to={`/employees/profiles/${r.id}`}>{r.name}</Link> },
                 { h: 'Department', k: 'dept' },
                 { h: 'Designation', k: 'designation' },
+                { h: 'Type', f: (r: any) => r.employmentType || 'Full-Time' },
                 { h: 'Joined', f: (r: any) => fdate(r.doj) },
-                ...(me.user.role === 'hr' ? [{ h: 'Annual CTC', f: (r: any) => inr(r.ctcPaise), num: true }, { h: 'PAN', f: (r: any) => <span className="mono">{r.pan || '—'}</span> }] : []),
+                ...(me.user.role === 'hr' ? [{ h: 'Annual CTC', f: (r: any) => inr(r.ctcPaise), num: true }] : []),
+                { h: 'Login', f: (r: any) => <Pill>{r.loginStatus === 'none' ? 'No login' : r.loginStatus}</Pill> },
                 { h: 'Status', f: (r: any) => <Pill>{r.status}</Pill> },
+                { h: 'Action', f: (r: any) => <Link className="btn sm" to={`/employees/profiles/${r.id}`}>View Profile</Link> },
               ]}
               empty="No employees match these filters."
             />
@@ -1136,13 +1160,13 @@ export function Employees() {
           </>
         )}
       </Async>
-      {dlg?.kind === 'view' && <EmployeeDetail id={dlg.id} onClose={close} />}
       {dlg?.kind === 'add' && (
         <AddEmployeeModal
           onClose={close}
           onCreated={(url) => setLink(url)}
           settings={settings.data}
           mgrOpts={opts('No manager')}
+          workLocOpts={workLocOpts('None (no office geofence)')}
         />
       )}
     </>

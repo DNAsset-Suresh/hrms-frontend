@@ -1,12 +1,27 @@
 import { useGet } from '../hooks/data';
 import { Async, Card, HBars, Kpi, PageHead, Table } from '../components/ui';
+import { saveBlob } from '../services/api';
 import { fdate, fmonth, inr } from '../services/format';
+
+function exportAnalyticsCsv(d: any) {
+  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines: string[] = [
+    ['Section', 'Label', 'Value 1', 'Value 2'].map(esc).join(','),
+    ['Summary', 'Headcount', d.headcount, d.asOf].map(esc).join(','),
+    ...(d.byDept || []).map(([k, v]: [string, number]) => ['By Department', k, v, ''].map(esc).join(',')),
+    ...(d.byState || []).map(([k, v]: [string, number]) => ['By Work State', k, v, ''].map(esc).join(',')),
+    ...(d.costByDept || []).map(([k, v]: [string, number]) => ['Annual CTC (INR)', k, Math.round(v / 100), ''].map(esc).join(',')),
+    ...(d.joinExit || []).map((r: any) => ['Joiners & Exits', r.month, r.joiners, r.exits].map(esc).join(',')),
+    ...(d.payrollTrend || []).map((r: any) => ['Payroll Trend (INR)', r.period, Math.round(r.gross / 100), Math.round(r.net / 100)].map(esc).join(',')),
+  ];
+  saveBlob(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), `analytics-${d.asOf || 'report'}.csv`);
+}
 
 export function Analytics() {
   const q = useGet<any>('/analytics');
   return (
     <>
-      <PageHead title="Analytics" desc="" />
+      <PageHead title="Analytics" desc="" actions={q.data && <button type="button" className="btn sm" onClick={() => exportAnalyticsCsv(q.data)}>Export CSV</button>} />
       <Async q={q}>
         {(d) => (
           <>

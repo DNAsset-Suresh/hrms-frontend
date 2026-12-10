@@ -1,13 +1,25 @@
 import { useEffect, useState } from 'react';
 import { Async, Card, Modal, Pill, useToast } from '../../components/ui';
-import { ClockIcon } from '../../components/Icons';
+import { ClockIcon, CrosshairIcon, MapPinIcon } from '../../components/Icons';
 import { useAction, useGet } from '../../hooks/data';
 import { post } from '../../services/api';
 import { fdate } from '../../services/format';
+import { captureGpsPosition, clientHaversineMeters, formatCoords, type GpsCaptureResult } from '../../services/gps';
+import { AttendanceLocationModal, type GpsAttendanceDetail } from './AttendanceLocationModal';
 
 type WorkStatus = 'Not Checked In' | 'Working' | 'Checked Out';
 
-type TodayRecord = {
+type WorkLocationSummary = {
+  id?: string;
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  radiusMeters: number;
+  active?: boolean;
+};
+
+type TodayRecord = GpsAttendanceDetail & {
   inAt?: string | null;
   outAt?: string | null;
   inTime?: string;
@@ -24,6 +36,11 @@ type TodayResponse = {
   serverNow?: string;
   workStatus?: WorkStatus;
   durationSeconds?: number;
+  assignedWorkLocation?: WorkLocationSummary | null;
+  gpsConfig?: {
+    maxAccuracyMeters: number;
+    hardMaxAccuracyMeters: number;
+  };
 };
 
 function pad2(n: number) {
@@ -106,12 +123,16 @@ export function PunchCard() {
   const [confirmKind, setConfirmKind] = useState<'in' | 'out' | null>(null);
   const [modalErr, setModalErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [gpsBusy, setGpsBusy] = useState(false);
+  const [gpsResult, setGpsResult] = useState<GpsCaptureResult | null>(null);
+  const [showLocDetail, setShowLocDetail] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const data = q.data;
   const workStatus: WorkStatus = data ? deriveWorkStatus(data) : 'Not Checked In';
   const isWorking = workStatus === 'Working' && !!data?.record?.inAt;
   const shouldTick = isWorking || confirmKind !== null;
+  const maxAccuracyMeters = data?.gpsConfig?.maxAccuracyMeters ?? 150;
 
   useEffect(() => {
     setNowMs(Date.now());
@@ -131,35 +152,68 @@ export function PunchCard() {
     };
   }, [shouldTick]);
 
+  const acquireGps = async () => {
+    setGpsBusy(true);
+    setModalErr('');
+    const res = await captureGpsPosition(maxAccuracyMeters);
+    setGpsResult(res);
+    setGpsBusy(false);
+    return res;
+  };
+
   const openConfirm = (kind: 'in' | 'out') => {
     if (busy) return;
     setErr('');
     setModalErr('');
+    setGpsResult(null);
     setNowMs(Date.now());
     setConfirmKind(kind);
+    void acquireGps();
   };
 
   const closeConfirm = () => {
     if (busy) return;
     setConfirmKind(null);
     setModalErr('');
+    setGpsResult(null);
   };
 
   const handleConfirm = async () => {
-    if (!confirmKind || busy) return;
+    if (!confirmKind || busy || gpsBusy) return;
+    const effectiveMode = confirmKind === 'in' ? mode : (data?.record?.mode || 'Office');
+    const assigned = data?.assignedWorkLocation;
+    const geofenceRequired = effectiveMode === 'Office' && !!assigned && assigned.active !== false;
+
+    if (geofenceRequired && (!gpsResult || gpsResult.status !== 'ok')) {
+      setModalErr(
+        gpsResult
+          ? gpsResult.message
+          : 'Waiting for a valid GPS location fix before submitting.',
+      );
+      return;
+    }
+
+    const locationPayload =
+      gpsResult && (gpsResult.status === 'ok' || gpsResult.status === 'poor_accuracy') ? gpsResult.location : undefined;
+
     setBusy(true);
     setErr('');
     setModalErr('');
     try {
       if (confirmKind === 'in') {
-        const res = await act(() => post<TodayRecord>('/attendance/punch-in', { mode }));
-        toast(`Checked in at ${formatLocalTime(res?.inAt, res?.inTime)}`);
+        const res = await act(() => post<TodayRecord>('/attendance/punch-in', { mode, location: locationPayload }));
+        const gpsNote = res?.gpsStatus && res.gpsStatus !== 'Not Required' ? ` · GPS: ${res.gpsStatus}` : '';
+        toast(`Checked in at ${formatLocalTime(res?.inAt, res?.inTime)}${gpsNote}`);
       } else {
-        const res = await act(() => post<TodayRecord & { durationSeconds?: number }>('/attendance/punch-out'));
+        const res = await act(() =>
+          post<TodayRecord & { durationSeconds?: number }>('/attendance/punch-out', { location: locationPayload }),
+        );
         const totalTxt = typeof res?.durationSeconds === 'number' ? ` · ${formatHMS(res.durationSeconds)}` : '';
-        toast(`Checked out at ${formatLocalTime(res?.outAt, res?.outTime)}${totalTxt}`);
+        const gpsNote = res?.gpsStatus && res.gpsStatus !== 'Not Required' ? ` · GPS: ${res.gpsStatus}` : '';
+        toast(`Checked out at ${formatLocalTime(res?.outAt, res?.outTime)}${totalTxt}${gpsNote}`);
       }
       setConfirmKind(null);
+      setGpsResult(null);
     } catch (e: any) {
       const msg = e?.message || 'Could not update attendance.';
       setModalErr(msg);
@@ -180,8 +234,7 @@ export function PunchCard() {
           : Math.max(
               0,
               Math.floor(
-                ((d.serverNow ? new Date(d.serverNow).getTime() : q.dataUpdatedAt) - new Date(r.inAt).getTime()) /
-                  1000,
+                ((d.serverNow ? new Date(d.serverNow).getTime() : q.dataUpdatedAt) - new Date(r.inAt).getTime()) / 1000,
               ),
             );
       const clientDelta = Math.max(0, Math.floor((nowMs - q.dataUpdatedAt) / 1000));
@@ -215,12 +268,34 @@ export function PunchCard() {
           const showTimer = workStatus === 'Working' || workStatus === 'Checked Out';
           const liveServerDate = getServerSyncedDate(d, q.dataUpdatedAt, nowMs);
           const { dateText: localDateText, timeText: localTimeText } = formatLocalDateTime(liveServerDate);
+          const assigned = d.assignedWorkLocation;
+          const effectiveConfirmMode = confirmKind === 'in' ? mode : (r?.mode || 'Office');
+          const requiresGeofence = effectiveConfirmMode === 'Office' && !!assigned && assigned.active !== false;
+          const previewLocation =
+            gpsResult && (gpsResult.status === 'ok' || gpsResult.status === 'poor_accuracy') ? gpsResult.location : null;
+          const previewDistance =
+            previewLocation && assigned && assigned.active !== false
+              ? clientHaversineMeters(previewLocation.latitude, previewLocation.longitude, assigned.latitude, assigned.longitude)
+              : null;
+          const withinRadius = previewDistance !== null && assigned ? previewDistance <= assigned.radiusMeters : null;
+          const confirmBlockedByGps =
+            gpsBusy || (requiresGeofence && (!gpsResult || gpsResult.status !== 'ok'));
 
           return (
             <>
               <p className="muted sm">
                 {fdate(d.date)} · current time {localTimeText}
               </p>
+
+              {assigned && (
+                <div className="punch-loc-bar sm">
+                  <MapPinIcon size={14} />
+                  <span>
+                    Assigned office: <b>{assigned.name}</b> ({assigned.radiusMeters}m radius)
+                    {assigned.active === false ? ' · Inactive' : ''}
+                  </span>
+                </div>
+              )}
 
               {showTimer && (
                 <div className={`punch-timer ${workStatus === 'Working' ? 'is-live' : ''}`}>
@@ -242,12 +317,31 @@ export function PunchCard() {
               )}
 
               {r && (r.inAt || r.inTime || r.outAt || r.outTime) ? (
-                <p className="sm">
-                  Check in <b>{formatLocalTime(r.inAt, r.inTime)}</b>
-                  {' · '}
-                  Check out <b>{formatLocalTime(r.outAt, r.outTime)}</b>
-                  {r.mode ? ` · ${r.mode}` : ''}
-                </p>
+                <div className="punch-recorded">
+                  <p className="sm">
+                    Check in <b>{formatLocalTime(r.inAt, r.inTime)}</b>
+                    {' · '}
+                    Check out <b>{formatLocalTime(r.outAt, r.outTime)}</b>
+                    {r.mode ? ` · ${r.mode}` : ''}
+                  </p>
+                  {r.gpsStatus && (
+                    <div className="row sm">
+                      <Pill>{r.gpsStatus}</Pill>
+                      {typeof r.distanceMeters === 'number' && (
+                        <span className="muted">{r.distanceMeters}m from office</span>
+                      )}
+                      {typeof r.gpsAccuracyMeters === 'number' && (
+                        <span className="muted">±{Math.round(r.gpsAccuracyMeters)}m accuracy</span>
+                      )}
+                      {(r.inLocation?.latitude != null || r.outLocation?.latitude != null) && (
+                        <button type="button" className="link sm" onClick={() => setShowLocDetail(true)}>
+                          Location details
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {r.exceptionReason && <p className="sm warn-text">{r.exceptionReason}</p>}
+                </div>
               ) : (
                 <div className="inline">
                   <label htmlFor="mode">Work mode</label>
@@ -324,6 +418,77 @@ export function PunchCard() {
                         </div>
                       </>
                     )}
+                    {assigned && (
+                      <div className="punch-confirm-row">
+                        <span>Assigned office</span>
+                        <b>{assigned.name} ({assigned.radiusMeters}m radius)</b>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="punch-gps-box">
+                    <div className="punch-gps-head">
+                      <span className="row sm">
+                        <CrosshairIcon size={14} />
+                        <b>GPS verification</b>
+                      </span>
+                      <button type="button" className="btn sm" onClick={() => void acquireGps()} disabled={gpsBusy || busy}>
+                        {gpsBusy ? 'Locating…' : 'Retry GPS'}
+                      </button>
+                    </div>
+
+                    {gpsBusy && (
+                      <div className="loading" style={{ padding: '4px 0' }} role="status">
+                        <span className="spin" aria-hidden /> Acquiring device GPS coordinates…
+                      </div>
+                    )}
+
+                    {!gpsBusy && gpsResult && gpsResult.status === 'ok' && (
+                      <div className="punch-gps-ok sm">
+                        <div className="punch-confirm-row">
+                          <span>Coordinates</span>
+                          <b className="mono">{formatCoords(gpsResult.location.latitude, gpsResult.location.longitude)}</b>
+                        </div>
+                        <div className="punch-confirm-row">
+                          <span>GPS accuracy</span>
+                          <b>±{gpsResult.location.accuracyMeters}m</b>
+                        </div>
+                        {previewDistance !== null && assigned && (
+                          <div className="punch-confirm-row">
+                            <span>Distance from {assigned.name}</span>
+                            <b>
+                              {previewDistance}m{' '}
+                              <Pill kind={withinRadius ? 'good' : 'warn'}>
+                                {withinRadius ? 'Within geofence' : 'Outside radius (HR review)'}
+                              </Pill>
+                            </b>
+                          </div>
+                        )}
+                        {withinRadius === false && effectiveConfirmMode === 'Office' && (
+                          <p className="warn-text sm">
+                            You are outside the {assigned?.radiusMeters}m office geofence. Your attendance will still be recorded and flagged for HR review.
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {!gpsBusy && gpsResult && gpsResult.status !== 'ok' && (
+                      <div className="alert bad" role="alert">
+                        <b>
+                          {gpsResult.status === 'denied'
+                            ? 'Location permission denied'
+                            : gpsResult.status === 'poor_accuracy'
+                              ? 'Poor GPS accuracy'
+                              : 'GPS location unavailable'}
+                        </b>
+                        <span className="sm">{gpsResult.message}</span>
+                        {!requiresGeofence && (
+                          <span className="sm muted">
+                            Note: Your {effectiveConfirmMode} check-{confirmKind} can proceed without geofence verification.
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {modalErr && (
@@ -336,13 +501,25 @@ export function PunchCard() {
                     <button type="button" className="btn" onClick={closeConfirm} disabled={busy}>
                       No, Cancel
                     </button>
-                    <button type="button" className="btn primary" onClick={handleConfirm} disabled={busy}>
+                    <button
+                      type="button"
+                      className="btn primary"
+                      onClick={handleConfirm}
+                      disabled={busy || confirmBlockedByGps}
+                    >
                       {busy
                         ? (confirmKind === 'in' ? 'Checking in…' : 'Checking out…')
                         : (confirmKind === 'in' ? 'Yes, Check In' : 'Yes, Check Out')}
                     </button>
                   </div>
                 </Modal>
+              )}
+
+              {showLocDetail && r && (
+                <AttendanceLocationModal
+                  record={{ ...r, date: d.date }}
+                  onClose={() => setShowLocDetail(false)}
+                />
               )}
             </>
           );

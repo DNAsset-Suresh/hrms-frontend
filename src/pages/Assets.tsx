@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { useMe } from '../hooks/auth';
 import { useAction, useDialog, useGet } from '../hooks/data';
 import { useEmployeeOptions } from '../hooks/options';
-import { Async, Card, FormModal, Kpi, Modal, PageHead, Pill, Table } from '../components/ui';
-import { post } from '../services/api';
+import { Async, Card, Confirm, FormModal, KV, Kpi, Modal, PageHead, Pill, Table } from '../components/ui';
+import { del, patch, post } from '../services/api';
 import { fdate, inr, todayIST } from '../services/format';
+
+const ASSET_TYPES = ['Laptop', 'Monitor', 'Phone', 'Tablet', 'Headset', 'ID card', 'Other'];
 
 export function Assets() {
   const me = useMe();
@@ -33,28 +35,81 @@ export function Assets() {
                   { h: 'Asset', f: (a: any) => <><b>{a.type}</b> {a.model}<div className="sm muted mono">{a.serial}</div></> },
                   ...(hr ? [{ h: 'Value', f: (a: any) => inr(a.valuePaise), num: true }, { h: 'With', f: (a: any) => a.assignedTo?.name || '—' }] : [{ h: 'Since', f: (a: any) => fdate(a.assignedOn) }]),
                   { h: 'Status', f: (a: any) => <Pill>{a.status}</Pill> },
-                  ...(hr ? [{
-                    h: '',
+                  {
+                    h: 'Actions',
                     f: (a: any) => (
                       <div className="inline">
-                        {a.status === 'In stock' && <><button className="btn sm" onClick={() => open({ kind: 'assign', a })}>Assign</button><button className="btn sm ghost" onClick={() => act(() => post(`/assets/${a._id}/repair`), 'Sent for repair')}>Repair</button></>}
-                        {a.status === 'Assigned' && <button className="btn sm" onClick={() => open({ kind: 'return', a })}>Return</button>}
-                        {a.status === 'Under repair' && <button className="btn sm" onClick={() => act(() => post(`/assets/${a._id}/repaired`), 'Back in stock')}>Repaired</button>}
-                        {(a.status === 'In stock' || a.status === 'Under repair') && <button className="btn sm ghost" onClick={() => open({ kind: 'retire', a })}>Retire</button>}
-                        <button className="btn sm ghost" onClick={() => open({ kind: 'history', a })}>History</button>
+                        <button type="button" className="btn sm" onClick={() => open({ kind: 'view', a })}>View</button>
+                        {hr && (
+                          <>
+                            <button type="button" className="btn sm" onClick={() => open({ kind: 'edit', a })}>Edit</button>
+                            {a.status === 'In stock' && <><button type="button" className="btn sm" onClick={() => open({ kind: 'assign', a })}>Assign</button><button type="button" className="btn sm ghost" onClick={() => act(() => post(`/assets/${a._id}/repair`), 'Sent for repair')}>Repair</button></>}
+                            {a.status === 'Assigned' && <button type="button" className="btn sm" onClick={() => open({ kind: 'return', a })}>Return</button>}
+                            {a.status === 'Under repair' && <button type="button" className="btn sm" onClick={() => act(() => post(`/assets/${a._id}/repaired`), 'Back in stock')}>Repaired</button>}
+                            {(a.status === 'In stock' || a.status === 'Under repair') && <button type="button" className="btn sm ghost" onClick={() => open({ kind: 'retire', a })}>Retire</button>}
+                            <button type="button" className="btn sm ghost" onClick={() => open({ kind: 'history', a })}>History</button>
+                            <button
+                              type="button"
+                              className="btn sm danger"
+                              disabled={a.status === 'Assigned'}
+                              title={a.status === 'Assigned' ? 'Return asset before deleting' : 'Delete asset'}
+                              onClick={() => open({ kind: 'delete', a })}
+                            >
+                              Delete
+                            </button>
+                          </>
+                        )}
                       </div>
                     ),
-                  }] : []),
+                  },
                 ]} />
               </Card>
             </>
           );
         }}
       </Async>
+      {dlg?.kind === 'view' && (
+        <Modal title={`Asset · ${dlg.a.code}`} onClose={close}>
+          <KV
+            rows={[
+              ['Code', <span key="c" className="mono">{dlg.a.code}</span>],
+              ['Type', dlg.a.type],
+              ['Make & model', dlg.a.model],
+              ['Serial number', <span key="s" className="mono">{dlg.a.serial}</span>],
+              ['Purchase date', dlg.a.purchaseDate ? fdate(dlg.a.purchaseDate) : '—'],
+              ...(hr ? [['Value', inr(dlg.a.valuePaise)] as [string, string]] : []),
+              ['Status', <Pill key="st">{dlg.a.status}</Pill>],
+              ['Assigned to', dlg.a.assignedTo?.name ? `${dlg.a.assignedTo.name}${dlg.a.assignedTo.code ? ` (${dlg.a.assignedTo.code})` : ''}` : '—'],
+              ['Assigned on', dlg.a.assignedOn ? fdate(dlg.a.assignedOn) : '—'],
+            ]}
+          />
+        </Modal>
+      )}
       {dlg?.kind === 'new' && (
         <FormModal title="Add asset" onClose={close} initial={{ purchaseDate: todayIST() }}
-          fields={[{ n: 'type', l: 'Type', t: 'select', o: ['Laptop', 'Monitor', 'Phone', 'Tablet', 'Headset', 'ID card', 'Other'] }, { n: 'model', l: 'Make and model', req: true }, { n: 'serial', l: 'Serial number', req: true }, { n: 'purchaseDate', l: 'Purchase date', t: 'date', max: todayIST(), req: true }, { n: 'value', l: 'Value (₹)', t: 'number', min: 0, req: true }]}
+          fields={[{ n: 'type', l: 'Type', t: 'select', o: ASSET_TYPES }, { n: 'model', l: 'Make and model', req: true }, { n: 'serial', l: 'Serial number', req: true }, { n: 'purchaseDate', l: 'Purchase date', t: 'date', max: todayIST(), req: true }, { n: 'value', l: 'Value (₹)', t: 'number', min: 0, req: true }]}
           onSubmit={(v) => act(() => post('/assets', { ...v, value: Number(v.value) }), 'Asset added')} />
+      )}
+      {dlg?.kind === 'edit' && (
+        <FormModal
+          title={`Edit asset · ${dlg.a.code}`}
+          onClose={close}
+          initial={{
+            type: dlg.a.type,
+            model: dlg.a.model,
+            serial: dlg.a.serial,
+            purchaseDate: dlg.a.purchaseDate || todayIST(),
+            value: Math.round((dlg.a.valuePaise || 0) / 100),
+          }}
+          fields={[
+            { n: 'type', l: 'Type', t: 'select', o: ASSET_TYPES, req: true },
+            { n: 'model', l: 'Make and model', req: true },
+            { n: 'serial', l: 'Serial number', req: true },
+            { n: 'purchaseDate', l: 'Purchase date', t: 'date', max: todayIST(), req: true },
+            { n: 'value', l: 'Value (₹)', t: 'number', min: 0, req: true },
+          ]}
+          onSubmit={(v) => act(() => patch(`/assets/${dlg.a._id}`, { ...v, value: Number(v.value) }), 'Asset updated')}
+        />
       )}
       {dlg?.kind === 'assign' && (
         <FormModal title={`Assign ${dlg.a.code}`} onClose={close}
@@ -75,6 +130,16 @@ export function Assets() {
         <Modal title={`History: ${dlg.a.code}`} onClose={close}>
           <Table rows={[...dlg.a.history].reverse()} cols={[{ h: 'Date', f: (h: any) => fdate(h.on) }, { h: 'Action', k: 'action' }, { h: 'Condition', f: (h: any) => h.condition || '—' }, { h: 'Note', f: (h: any) => h.note || '' }]} />
         </Modal>
+      )}
+      {dlg?.kind === 'delete' && (
+        <Confirm
+          title={`Delete asset ${dlg.a.code}?`}
+          danger
+          ok="Delete asset"
+          onClose={close}
+          message={`Are you sure you want to permanently delete ${dlg.a.type} ${dlg.a.model} (${dlg.a.serial})?`}
+          onConfirm={() => act(() => del(`/assets/${dlg.a._id}`), 'Asset deleted')}
+        />
       )}
     </>
   );
