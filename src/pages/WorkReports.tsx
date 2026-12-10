@@ -57,18 +57,18 @@ function ReportDetail({ id }: { id: string }) {
                   ...(r.remarks ? ([['Remarks', r.remarks]] as [string, any][]) : []),
                   ...(r.attachmentFileId
                     ? ([
-                        [
-                          'Attachment',
-                          <button
-                            key="att"
-                            type="button"
-                            className="link"
-                            onClick={() => act(() => openFile(r.attachmentFileId._id))}
-                          >
-                            📎 {r.attachmentFileId.filename}
-                          </button>,
-                        ],
-                      ] as [string, any][])
+                      [
+                        'Attachment',
+                        <button
+                          key="att"
+                          type="button"
+                          className="link"
+                          onClick={() => act(() => openFile(r.attachmentFileId._id))}
+                        >
+                          📎 {r.attachmentFileId.filename}
+                        </button>,
+                      ],
+                    ] as [string, any][])
                     : []),
                 ]}
               />
@@ -195,7 +195,7 @@ function ReportList() {
     <>
       <PageHead
         title="Work progress & issues"
-        desc="Submit daily work progress to HR or report work blockers, material needs, and technical support requests."
+
         actions={
           me.employee && (
             <>
@@ -243,16 +243,16 @@ function ReportList() {
               cols={[
                 ...(isHr
                   ? [
-                      {
-                        h: 'Employee',
-                        f: (r: any) => (
-                          <>
-                            <b>{r.employeeId?.name || 'Employee'}</b>
-                            <div className="sm muted">{r.employeeId?.code} · {r.employeeId?.dept}</div>
-                          </>
-                        ),
-                      },
-                    ]
+                    {
+                      h: 'Employee',
+                      f: (r: any) => (
+                        <>
+                          <b>{r.employeeId?.name || 'Employee'}</b>
+                          <div className="sm muted">{r.employeeId?.code} · {r.employeeId?.dept}</div>
+                        </>
+                      ),
+                    },
+                  ]
                   : []),
                 { h: 'Date', f: (r: any) => <span className="nowrap">{fdate(r.reportDate)}</span> },
                 {

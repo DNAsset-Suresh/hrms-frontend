@@ -195,7 +195,7 @@ function Rules() {
                             {m.registrationStatus} · Payroll Deduction: {m.applicable ? 'Active' : 'Disabled (₹0)'}
                           </div>
                         </div>
-                        <div className="inline">
+                        <div className="inline" style={{ flexWrap: 'nowrap', flexShrink: 0 }}>
                           <Pill>{m.verificationStatus}</Pill>
                           <span className="sm muted">{isOpen ? '▾' : '▸'}</span>
                         </div>

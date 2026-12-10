@@ -93,6 +93,7 @@ export function App() {
         <Route path="audit" element={<Gate path="/audit"><Audit /></Gate>} />
         <Route path="settings" element={<Gate path="/settings"><Settings /></Gate>} />
         <Route path="help" element={<Gate path="/help"><Help /></Gate>} />
+        <Route path="help/:scenarioId" element={<Gate path="/help"><Help /></Gate>} />
         <Route path="notifications" element={<Gate path="/notifications"><Notifications /></Gate>} />
         <Route path="tasks" element={<Gate path="/tasks"><Tasks /></Gate>} />
         <Route path="tasks/:id" element={<Gate path="/tasks"><Tasks /></Gate>} />

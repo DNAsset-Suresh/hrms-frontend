@@ -86,7 +86,7 @@ export function Tasks() {
     <>
       <PageHead
         title="Tasks"
-        desc="View assigned tasks and track deadlines. HR and Managers can assign tasks within their permitted scope."
+
         actions={
           canAssign && (
             <button type="button" className="btn primary" onClick={() => open(true)}>

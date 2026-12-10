@@ -35,7 +35,7 @@ export function TeamReports() {
     <>
       <PageHead
         title="Team Reports & Schedule"
-        desc="Attendance, leave, task progress, work reports, and upcoming 7-day schedule for your team."
+
         actions={q.data && <button type="button" className="btn sm" onClick={() => exportTeamCsv(q.data)}>Export CSV</button>}
       />
       <div className="filters">

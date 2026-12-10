@@ -102,11 +102,6 @@ function Accounts() {
         </button>
       }
     >
-      <p className="sm muted">
-        Passwords are never shown or emailed. An invite link allows the user to set their password.
-        Resetting an account signs the user out of all sessions immediately.
-      </p>
-
       {link && <SetupLinkNotice url={link.setupUrl} note={link.delivery} />}
 
       <div className="filters mb">
@@ -395,11 +390,6 @@ function Data() {
     <div className="stack" style={{ gap: '1.5rem' }}>
       {/* EXPORT SECTION */}
       <Card title="Export HRMS data">
-        <p className="sm muted">
-          Export full results (not just page view) into formatted Excel (.xlsx) workbooks, multi-page PDF reports with
-          repeated headers, or CSVs. Sensitive identifiers (PAN, UAN, Bank Account) are masked in all exports.
-        </p>
-
         <div className="settings-grid">
           {[
             { id: 'employees', label: 'Employees Master', desc: 'Active & exited staff, roles, joining dates, masked PAN/UAN.' },

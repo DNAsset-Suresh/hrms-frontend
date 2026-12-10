@@ -56,6 +56,7 @@ export function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(resolveInitialTheme);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const swipeRef = useRef<{ x: number; y: number; edge: boolean } | null>(null);
 
   useEffect(() => {
     applyTheme(theme);
@@ -69,12 +70,39 @@ export function Layout() {
 
   useEffect(() => {
     if (!open) return;
+    const isMobile = window.matchMedia('(max-width: 900px)').matches;
+    const prevOverflow = document.body.style.overflow;
+    if (isMobile) document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    return () => {
+      if (isMobile) document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKey);
+    };
   }, [open]);
+
+  const onTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!window.matchMedia('(max-width: 900px)').matches || e.touches.length !== 1) {
+      swipeRef.current = null;
+      return;
+    }
+    const t = e.touches[0];
+    swipeRef.current = { x: t.clientX, y: t.clientY, edge: t.clientX <= 36 };
+  };
+
+  const onTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = swipeRef.current;
+    swipeRef.current = null;
+    if (!start || e.changedTouches.length !== 1) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dy) > Math.abs(dx) * 0.7) return;
+    if (!open && start.edge && dx > 60) setOpen(true);
+    else if (open && dx < -60) setOpen(false);
+  };
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -100,7 +128,11 @@ export function Layout() {
   let group = '';
 
   return (
-    <div className={`layout ${open ? 'nav-open' : ''} ${collapsed ? 'nav-collapsed' : ''}`}>
+    <div
+      className={`layout ${open ? 'nav-open' : ''} ${collapsed ? 'nav-collapsed' : ''}`}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+    >
       <a className="skip" href="#content">Skip to content</a>
       <aside className="side" aria-label="Modules">
         <div className="side-head">

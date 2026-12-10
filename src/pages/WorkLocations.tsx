@@ -217,7 +217,7 @@ export function WorkLocations() {
     <>
       <PageHead
         title="Work locations"
-        desc="Configure approved office coordinates and geofence radii for GPS attendance verification."
+
         actions={
           <>
             <Link className="btn" to="/attendance">GPS Attendance</Link>
