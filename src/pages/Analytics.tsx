@@ -112,7 +112,7 @@ export function Analytics() {
                 </div>
               </div>
 
-              {/* Second Row: Department, Work State, Tenure */}
+              {/* Charts Grid (3 cols desktop, 2 cols tablet/mobile) */}
               <div className="analytics-grid">
                 <Card title="By department">
                   <HorizontalBarChart data={d.byDept || []} highlight={deptFilter || undefined} />
@@ -123,10 +123,6 @@ export function Analytics() {
                 <Card title="By tenure">
                   <DonutChart data={d.byTenure || []} centerLabel="Employees" />
                 </Card>
-              </div>
-
-              {/* Third Row: Gender, Annual CTC by Department, Recruitment Funnel */}
-              <div className="analytics-grid">
                 <Card title="By gender">
                   <DonutChart data={d.byGender || []} pie />
                 </Card>
@@ -140,10 +136,6 @@ export function Analytics() {
                 <Card title="Recruitment funnel (all candidates)">
                   <FunnelChart stages={d.funnel || []} />
                 </Card>
-              </div>
-
-              {/* Fourth Row: Attendance Trend, Joiners & Exits, Payroll Trend */}
-              <div className="analytics-grid">
                 <Card title="Attendance trend, last 14 working days">
                   <AreaLineChart points={attendancePoints} />
                 </Card>
@@ -164,17 +156,6 @@ export function Analytics() {
                   />
                 </Card>
               </div>
-
-              {/* Bottom: Definitions */}
-              <Card title="Definitions">
-                <ul className="sm">
-                  {Object.entries(d.definitions || {}).map(([k, v]) => (
-                    <li key={k}>
-                      <b>{k}</b>: {String(v)}
-                    </li>
-                  ))}
-                </ul>
-              </Card>
             </div>
           );
         }}
