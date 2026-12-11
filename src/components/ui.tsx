@@ -1,35 +1,9 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../services/api';
-import { EyeIcon, EyeOffIcon } from './Icons';
 
 export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
-  const [show, setShow] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  return (
-    <div className="pw-wrap">
-      <input ref={inputRef} {...props} type={show ? 'text' : 'password'} />
-      <button
-        type="button"
-        className="pw-eye"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => {
-          setShow((v) => !v);
-          requestAnimationFrame(() => {
-            const el = inputRef.current;
-            if (!el) return;
-            el.focus();
-            const len = el.value.length;
-            el.setSelectionRange(len, len);
-          });
-        }}
-        aria-label={show ? 'Hide password' : 'Show password'}
-        title={show ? 'Hide password' : 'Show password'}
-      >
-        {show ? <EyeOffIcon size={17} /> : <EyeIcon size={17} />}
-      </button>
-    </div>
-  );
+  return <input {...props} type="password" />;
 }
 
 // ---------------- Status pill ----------------
@@ -94,9 +68,23 @@ export function Kpi({ label, value, sub, to }: { label: string; value: ReactNode
   );
   return to ? <Link className="kpi" to={to}>{inner}</Link> : <div className="kpi">{inner}</div>;
 }
-export const Loading = ({ label = 'Loading…' }: { label?: string }) => (
-  <div className="loading" role="status">
-    <span className="spin" aria-hidden /> {label}
+export function Skeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <div className="skel-wrap" aria-hidden="true">
+      <div className="skel-line skel-title" />
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="skel-row">
+          <div className="skel-line" style={{ width: i % 2 === 0 ? '38%' : '28%' }} />
+          <div className="skel-line" style={{ width: '24%' }} />
+          <div className="skel-line" style={{ width: '18%' }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+export const Loading = ({ label = 'Loading…', skeleton = false }: { label?: string; skeleton?: boolean }) => (
+  <div className={skeleton ? 'loading-skel' : 'loading'} role="status" aria-label={label}>
+    {skeleton ? <Skeleton /> : <><span className="spin" aria-hidden /> {label}</>}
   </div>
 );
 export const Empty = ({ children }: { children: ReactNode }) => <div className="empty">{children}</div>;
@@ -116,7 +104,7 @@ export function ErrorState({ error, retry }: { error: unknown; retry?: () => voi
 }
 /** Renders loading / error / content for a react-query result. */
 export function Async<T>({ q, children }: { q: { isLoading: boolean; error: unknown; data: T | undefined; refetch: () => unknown }; children: (d: T) => ReactNode }) {
-  if (q.isLoading) return <Loading />;
+  if (q.isLoading) return <Loading skeleton />;
   if (q.error) return <ErrorState error={q.error} retry={() => q.refetch()} />;
   if (q.data === undefined) return null;
   return <>{children(q.data)}</>;

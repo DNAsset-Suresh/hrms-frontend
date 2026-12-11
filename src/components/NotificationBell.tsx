@@ -59,6 +59,8 @@ export function NotificationTypeIcon({ type }: { type: NotificationItem['type'] 
 
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
+  const [ringing, setRinging] = useState(false);
+  const ringTimerRef = useRef<number | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const nav = useNavigate();
   const loc = useLocation();
@@ -86,6 +88,9 @@ export function NotificationBell() {
     });
 
     socket.on('notification:new', (payload: { notification: NotificationItem; unreadCount: number }) => {
+      setRinging(true);
+      if (ringTimerRef.current) window.clearTimeout(ringTimerRef.current);
+      ringTimerRef.current = window.setTimeout(() => setRinging(false), 950);
       if (typeof payload?.unreadCount === 'number') {
         qc.setQueryData(['api', '/notifications/unread-count'], { unreadCount: payload.unreadCount });
       }
@@ -113,6 +118,7 @@ export function NotificationBell() {
     });
 
     return () => {
+      if (ringTimerRef.current) window.clearTimeout(ringTimerRef.current);
       socket.disconnect();
     };
   }, [qc]);
@@ -152,7 +158,7 @@ export function NotificationBell() {
     <div className="notif-wrap" ref={wrapRef}>
       <button
         type="button"
-        className="icon-btn notif-btn"
+        className={`icon-btn notif-btn ${ringing ? 'is-ringing' : ''}`}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="menu"

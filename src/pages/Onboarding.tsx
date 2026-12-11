@@ -98,7 +98,7 @@ function EmployeeOnboardingDetail({ employeeId }: { employeeId: string }) {
   return (
     <>
       <PageHead
-        title="Employee Onboarding"
+        title={me.user.role === 'employee' ? 'Joining Checklist' : 'Employee Onboarding'}
         actions={
           <div className="inline">
             <button type="button" className="btn" onClick={() => navigate('/onboarding')}>
@@ -515,6 +515,7 @@ export function Onboarding() {
     return <EmployeeOnboardingDetail employeeId={employeeId} />;
   }
 
+  const me = useMe();
   const navigate = useNavigate();
   const q = useGet<any>('/talent/onboarding');
   const settings = useSettings();
@@ -526,7 +527,7 @@ export function Onboarding() {
   return (
     <>
       <PageHead
-        title="Onboarding"
+        title={me.user.role === 'employee' ? 'Joining Checklist' : 'Onboarding'}
         actions={
           <label className="chk">
             <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />

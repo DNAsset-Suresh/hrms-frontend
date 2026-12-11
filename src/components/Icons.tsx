@@ -359,38 +359,107 @@ export const MegaphoneIcon = (p: IconProps) => (
   </IconBase>
 );
 
+export const CalendarCheckIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <path d="M8 2v4" />
+    <path d="M16 2v4" />
+    <rect width="18" height="18" x="3" y="4" rx="2" />
+    <path d="M3 10h18" />
+    <path d="m9 16 2 2 4-4" />
+  </IconBase>
+);
+
+export const BanknoteIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <rect width="20" height="12" x="2" y="6" rx="2" />
+    <circle cx="12" cy="12" r="2" />
+    <path d="M6 12h.01M18 12h.01" />
+  </IconBase>
+);
+
+export const ListTodoIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <rect x="3" y="5" width="6" height="6" rx="1" />
+    <path d="m3 17 2 2 4-4" />
+    <path d="M13 6h8" />
+    <path d="M13 12h8" />
+    <path d="M13 18h8" />
+  </IconBase>
+);
+
+export const ClipboardCheckIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+    <path d="m9 14 2 2 4-4" />
+  </IconBase>
+);
+
+export const BadgeCheckIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
+    <path d="m9 12 2 2 4-4" />
+  </IconBase>
+);
+
+export const ChartNoAxesCombinedIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <path d="M12 16v5" />
+    <path d="M16 14v7" />
+    <path d="M20 10v11" />
+    <path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15" />
+    <path d="M4 18v3" />
+    <path d="M8 14v7" />
+  </IconBase>
+);
+
+export const HeadsetIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <path d="M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Zm0 0a9 9 0 1 1 18 0m0 0v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z" />
+    <path d="M21 16v2a4 4 0 0 1-4 4h-5" />
+  </IconBase>
+);
+
+export const HistoryIcon = (p: IconProps) => (
+  <IconBase {...p}>
+    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+    <path d="M3 3v5h5" />
+    <path d="M12 7v5l4 2" />
+  </IconBase>
+);
+
 const NAV_ICONS: Record<string, (p: IconProps) => React.JSX.Element> = {
   '/': LayoutDashboardIcon,
   '/me': UserCircleIcon,
-  '/approvals': CheckCircle2Icon,
+  '/approvals': BadgeCheckIcon,
   '/team-reports': BarChart3Icon,
-  '/analytics': BarChart3Icon,
+  '/analytics': ChartNoAxesCombinedIcon,
   '/planning': TargetIcon,
-  '/recruitment': BriefcaseIcon,
-  '/onboarding': UserCheckIcon,
+  '/recruitment': UserPlusIcon,
+  '/onboarding': ClipboardListIcon,
   '/employees': UsersIcon,
-  '/employees/profiles': UserCircleIcon,
-  '/attendance': ClockIcon,
+  '/employees/profiles': UsersIcon,
+  '/attendance': CalendarCheckIcon,
   '/work-locations': MapPinIcon,
-  '/tasks': ClipboardListIcon,
-  '/work-reports': TrendingUpIcon,
+  '/tasks': ListTodoIcon,
+  '/work-reports': ClipboardCheckIcon,
   '/notifications': BellIcon,
-  '/leave': CalendarIcon,
+  '/leave': CalendarDaysIcon,
   '/payroll': WalletIcon,
   '/compliance': ShieldCheckIcon,
-  '/compensation': AwardIcon,
+  '/compensation': BanknoteIcon,
   '/expenses': ReceiptIcon,
   '/performance': TrendingUpIcon,
   '/learning': GraduationCapIcon,
-  '/cases': LifeBuoyIcon,
+  '/cases': HeadsetIcon,
   '/assets': LaptopIcon,
   '/offboarding': LogOutIcon,
-  '/audit': FileTextIcon,
+  '/audit': HistoryIcon,
   '/settings': SettingsIcon,
   '/help': HelpCircleIcon,
 };
 
-export function NavIcon({ path, size = 16 }: { path: string; size?: number }) {
+export function NavIcon({ path, size = 17 }: { path: string; size?: number }) {
   const Comp = NAV_ICONS[path] || LayoutDashboardIcon;
   return <Comp size={size} className="nav-ic" />;
 }

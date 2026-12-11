@@ -131,6 +131,8 @@ export function Dashboard() {
       ? [
         { key: 'add', label: 'Add Employee', desc: 'Onboard a new team member', to: '/employees?add=1', icon: <UserPlusIcon size={17} /> },
         { key: 'att', label: 'Mark Attendance', desc: 'Check in or view daily register', to: '/attendance', icon: <ClockIcon size={17} /> },
+        { key: 'app', label: 'Approvals Queue', desc: 'Review pending requests', to: '/approvals', icon: <CheckCircle2Icon size={17} /> },
+        { key: 'pay', label: 'Run Payroll', desc: 'Calculate & lock monthly pay', to: '/payroll', icon: <WalletIcon size={17} /> },
         { key: 'leave', label: 'Apply Leave', desc: 'Submit or manage leave requests', to: '/leave?apply=1', icon: <CalendarPlusIcon size={17} /> },
         { key: 'rep', label: 'View Reports', desc: 'Workforce, payroll & funnel insights', to: '/analytics', icon: <BarChart3Icon size={17} /> },
       ]

@@ -24,7 +24,9 @@ const MG: Role[] = ['hr', 'manager'];
 const HR: Role[] = ['hr'];
 /** Navigation mirrors the reference. Hiding links is convenience only: the API enforces every permission. */
 export const NAV: ([string] | [string, string, Role[], boolean?])[] = [
-  ['Overview'], ['/', 'Dashboard', ALL], ['/me', 'My workspace', ALL, true], ['/tasks', 'Tasks', ALL], ['/work-reports', 'Work progress & issues', ALL], ['/approvals', 'Approvals', MG], ['/team-reports', 'Team reports', MG], ['/analytics', 'Analytics', HR],
+  ['Overview'], ['/', 'Dashboard', ALL], ['/me', 'My workspace', ALL, true], ['/approvals', 'Approvals', MG],
+  ['Work Management'], ['/tasks', 'Tasks', ALL], ['/work-reports', 'Work progress & issues', ALL],
+  ['Reports & Analytics'], ['/team-reports', 'Team reports', MG], ['/analytics', 'Analytics', HR],
   ['Talent'], ['/planning', 'Workforce planning', HR], ['/recruitment', 'Recruitment', HR], ['/onboarding', 'Onboarding', ALL], ['/employees/profiles', 'Employee profiles', ALL],
   ['Time'], ['/attendance', 'Attendance', ALL], ['/work-locations', 'Work locations', HR], ['/leave', 'Leave', ALL],
   ['Pay'], ['/payroll', 'Payroll', ALL], ['/compliance', 'Statutory compliance', HR], ['/compensation', 'Compensation & benefits', ALL], ['/expenses', 'Expenses', ALL],
@@ -145,12 +147,12 @@ export function Layout() {
             className="icon-btn side-close"
             onClick={() => {
               if (window.matchMedia('(max-width: 900px)').matches) setOpen(false);
-              else setCollapsed(true);
+              else setCollapsed((c) => !c);
             }}
-            aria-label="Close navigation menu"
-            title="Close menu"
+            aria-label={collapsed ? 'Expand navigation menu' : 'Close navigation menu'}
+            title={collapsed ? 'Expand menu' : 'Collapse menu'}
           >
-            <XIcon size={18} />
+            {collapsed ? <MenuIcon size={17} /> : <XIcon size={17} />}
           </button>
         </div>
         <nav>
@@ -159,14 +161,21 @@ export function Layout() {
             const [path, label, roles, needsEmp] = n;
             if (!roles.includes(role) || (needsEmp && !me.employee)) return null;
             const g = group; group = '';
+            const displayLabel = path === '/onboarding' && role === 'employee' ? 'Joining Checklist' : label;
             const pend = path === '/approvals' && approvals.data?.items.length ? approvals.data.items.length : 0;
             return (
               <div key={path} style={{ display: 'contents' }}>
                 {g && <div className="nav-g">{g}</div>}
-                <NavLink to={path} end={path === '/' || path === '/employees'} className={({ isActive }) => `nav-i ${isActive ? 'on' : ''}`}>
+                <NavLink
+                  to={path}
+                  end={path === '/' || path === '/employees'}
+                  data-tooltip={collapsed ? displayLabel : undefined}
+                  aria-label={collapsed ? displayLabel : undefined}
+                  className={({ isActive }) => `nav-i ${isActive ? 'on' : ''}`}
+                >
                   <span className="nav-l">
-                    <NavIcon path={path} size={16} />
-                    <span>{label}</span>
+                    <NavIcon path={path} size={17} />
+                    <span className="nav-lbl">{displayLabel}</span>
                   </span>
                   {pend > 0 && <span className="badge" aria-label={`${pend} pending`}>{pend}</span>}
                 </NavLink>
@@ -271,7 +280,9 @@ export function Layout() {
           </div>
         </header>
         <main className="content" id="content" tabIndex={-1}>
-          <Outlet />
+          <div key={loc.pathname.split('/')[1] || 'home'} className="page-enter">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

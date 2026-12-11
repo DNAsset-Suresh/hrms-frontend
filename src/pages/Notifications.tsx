@@ -30,7 +30,7 @@ export function Notifications() {
     <>
       <PageHead
         title="Notifications"
-        desc="Stay updated on assigned tasks, onboarding actions, leave approvals, and company announcements."
+
         actions={
           <>
             {isHr && (
