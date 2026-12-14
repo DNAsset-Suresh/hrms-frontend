@@ -18,13 +18,42 @@ import {
   XIcon,
 } from './Icons';
 
-import type { Role } from '../types';
+import type { Me, PermissionModule, Role } from '../types';
 const ALL: Role[] = ['hr', 'manager', 'employee'];
 const MG: Role[] = ['hr', 'manager'];
 const HR: Role[] = ['hr'];
+
+const ROUTE_PERM: Partial<Record<string, PermissionModule>> = {
+  '/employees': 'employees',
+  '/employees/profiles': 'employees',
+  '/planning': 'employees',
+  '/recruitment': 'recruitment',
+  '/onboarding': 'onboarding_offboarding',
+  '/offboarding': 'onboarding_offboarding',
+  '/attendance': 'attendance',
+  '/work-locations': 'hr_settings',
+  '/leave': 'leave',
+  '/payroll': 'payroll',
+  '/compliance': 'payroll',
+  '/compensation': 'payroll',
+  '/tasks': 'tasks',
+  '/work-reports': 'tasks',
+  '/analytics': 'reports_analytics',
+  '/team-reports': 'reports_analytics',
+  '/audit': 'reports_analytics',
+  '/cases': 'helpdesk',
+  '/settings': 'hr_settings',
+};
+
+export function canViewNav(me: Me, path: string): boolean {
+  if (me.user.role !== 'hr' || me.user.isSuperAdmin || !me.user.modulePermissions) return true;
+  const mod = ROUTE_PERM[path];
+  if (!mod) return true;
+  return Boolean(me.user.modulePermissions[mod]?.view);
+}
 /** Navigation mirrors the reference. Hiding links is convenience only: the API enforces every permission. */
 export const NAV: ([string] | [string, string, Role[], boolean?])[] = [
-  ['Overview'], ['/', 'Dashboard', ALL], ['/me', 'My workspace', ALL, true], ['/approvals', 'Approvals', MG],
+  ['Overview'], ['/', 'Dashboard', ALL], ['/me', 'My workspace', ALL, true], ['/approvals', 'Approvals', MG], ['/interviews', 'Interviews', ['manager']],
   ['Work Management'], ['/tasks', 'Tasks', ALL], ['/work-reports', 'Work progress & issues', ALL],
   ['Reports & Analytics'], ['/team-reports', 'Team reports', MG], ['/analytics', 'Analytics', HR],
   ['Talent'], ['/planning', 'Workforce planning', HR], ['/recruitment', 'Recruitment', HR], ['/onboarding', 'Onboarding', ALL], ['/employees/profiles', 'Employee profiles', ALL],
@@ -159,7 +188,7 @@ export function Layout() {
           {NAV.map((n) => {
             if (n.length === 1) { group = n[0]; return null; }
             const [path, label, roles, needsEmp] = n;
-            if (!roles.includes(role) || (needsEmp && !me.employee)) return null;
+            if (!roles.includes(role) || (needsEmp && !me.employee) || !canViewNav(me, path)) return null;
             const g = group; group = '';
             const displayLabel = path === '/onboarding' && role === 'employee' ? 'Joining Checklist' : label;
             const pend = path === '/approvals' && approvals.data?.items.length ? approvals.data.items.length : 0;

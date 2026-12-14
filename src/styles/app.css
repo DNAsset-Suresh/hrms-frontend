@@ -206,7 +206,8 @@ a.kpi:hover,button.kpi:hover{border-color:var(--accent);transform:translateY(-1p
 .alert.good{background:var(--good-soft)}
 .alert b{font-weight:600}
 /* tabs */
-.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;scrollbar-width:none;-ms-overflow-style:none}
+.tabs::-webkit-scrollbar{display:none}
 .tab{border:0;background:transparent;padding:9px 14px;cursor:pointer;color:var(--muted);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;flex:none;transition:color .16s ease,border-color .16s ease,background-color .16s ease}
 .tab:hover{color:var(--ink)}
 .tab.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
@@ -253,12 +254,14 @@ td .btn{margin:2px 4px 2px 0}
 .bal>div>span:last-child{font-size:.75rem;color:var(--muted);line-height:1.35}
 .nowrap{white-space:nowrap}
 /* kanban */
-.kanban-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;padding-bottom:6px}
-.kanban{display:grid;grid-template-columns:repeat(6,minmax(200px,1fr));gap:12px;min-width:1240px}
-.kcol{background:var(--sunk);border-radius:var(--r);padding:10px;display:grid;gap:8px;align-content:start}
-.kcol h4{display:flex;justify-content:space-between;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
-.kcard{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:6px;font-size:.84rem}
-.kcard b{font-size:.9rem}
+.kanban-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;padding-bottom:8px;scrollbar-width:thin}
+.kanban{display:grid;grid-template-columns:repeat(6,minmax(220px,1fr));gap:12px;min-width:1380px;align-items:start}
+.kcol{background:var(--sunk);border-radius:var(--r);padding:10px;display:grid;gap:8px;align-content:start;min-width:0;overflow:hidden}
+.kcol h4{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.kcard{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:6px;font-size:.84rem;min-width:0;overflow:hidden;overflow-wrap:anywhere}
+.kcard b,.kcard small,.kcard a{overflow-wrap:anywhere;min-width:0}
+.kcard .btn{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.kcard select{min-width:0;max-width:100%}
 /* checklist */
 .check{display:flex;gap:10px;align-items:flex-start;padding:9px 8px;border-top:1px solid var(--line);border-radius:8px;transition:background-color .16s ease}
 .check:first-child{border-top:0}

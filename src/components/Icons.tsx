@@ -436,6 +436,7 @@ const NAV_ICONS: Record<string, (p: IconProps) => React.JSX.Element> = {
   '/analytics': ChartNoAxesCombinedIcon,
   '/planning': TargetIcon,
   '/recruitment': UserPlusIcon,
+  '/interviews': CalendarCheckIcon,
   '/onboarding': ClipboardListIcon,
   '/employees': UsersIcon,
   '/employees/profiles': UsersIcon,

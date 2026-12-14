@@ -2,9 +2,47 @@ import { useState } from 'react';
 import { useMe } from '../hooks/auth';
 import { useAction, useDialog, useGet } from '../hooks/data';
 import { useEmployeeOptions } from '../hooks/options';
-import { Async, Card, FormModal, Kpi, Modal, PageHead, Pill, Table, Tabs, useToast } from '../components/ui';
-import { post } from '../services/api';
+import { Async, Card, Confirm, FormModal, Kpi, KV, Modal, PageHead, Pill, Table, Tabs, useToast } from '../components/ui';
+import { del, patch, post } from '../services/api';
 import { fdate } from '../services/format';
+
+function ViewCourse({ course, hr, onClose }: { course: any; hr: boolean; onClose: () => void }) {
+  const q = useGet<any>(`/learning/courses/${course._id}`);
+  return (
+    <Modal title={`Course: ${course.title}`} wide onClose={onClose}>
+      <Async q={q}>
+        {(d) => (
+          <div className="stack">
+            <KV
+              rows={[
+                ['Title', d.title],
+                ['Category', d.category],
+                ['Delivery mode', d.mode],
+                ['Duration', `${d.hours} h`],
+                ['Mandatory', d.mandatory ? <Pill kind="warn">Mandatory</Pill> : 'Optional'],
+                ...(hr ? [['Enrolled / Completed', `${course.stats?.enrolled ?? d.enrollments?.length ?? 0} enrolled · ${course.stats?.completed ?? 0} completed`] as [string, string]] : []),
+              ]}
+            />
+            {hr && d.enrollments?.length > 0 && (
+              <Table
+                rows={d.enrollments}
+                cols={[
+                  { h: 'Employee', f: (e: any) => <>{e.employee?.name || '—'} <span className="sm muted">{e.employee?.code || ''}</span></> },
+                  { h: 'Department', f: (e: any) => e.employee?.dept || '—' },
+                  { h: 'Status', f: (e: any) => <Pill kind={e.status === 'Completed' ? 'good' : 'info'}>{e.status}</Pill> },
+                  { h: 'Completed on', f: (e: any) => (e.completedOn ? fdate(e.completedOn) : '—') },
+                ]}
+              />
+            )}
+            <div className="dlg-actions">
+              <button type="button" className="btn ghost" onClick={onClose}>Close</button>
+            </div>
+          </div>
+        )}
+      </Async>
+    </Modal>
+  );
+}
 
 function Assign({ course, onClose }: { course: any; onClose: () => void }) {
   const emps = useEmployeeOptions();
@@ -68,12 +106,19 @@ export function Learning() {
                 ...(hr ? [{ h: 'Completed', f: (r: any) => `${r.stats.completed} / ${r.stats.enrolled}`, num: true }] : []),
                 { h: 'My status', f: (r: any) => (r.my ? <><Pill>{r.my.status}</Pill>{r.my.completedOn && <div className="sm muted">{fdate(r.my.completedOn)}</div>}</> : '—') },
                 {
-                  h: '',
+                  h: 'Actions',
                   f: (r: any) => (
                     <div className="inline">
-                      {me.employee && !r.my && <button className="btn sm" onClick={() => act(() => post(`/learning/courses/${r._id}/enroll`), 'Enrolled')}>Enrol</button>}
-                      {r.my?.status === 'Enrolled' && <button className="btn sm" onClick={() => act(() => post(`/learning/enrollments/${r.my._id}/complete`), 'Marked complete')}>Mark complete</button>}
-                      {hr && <button className="btn sm ghost" onClick={() => open({ kind: 'assign', course: r })}>Assign</button>}
+                      <button type="button" className="btn sm" onClick={() => open({ kind: 'view', course: r })}>View</button>
+                      {me.employee && !r.my && <button type="button" className="btn sm" onClick={() => act(() => post(`/learning/courses/${r._id}/enroll`), 'Enrolled')}>Enrol</button>}
+                      {r.my?.status === 'Enrolled' && <button type="button" className="btn sm" onClick={() => act(() => post(`/learning/enrollments/${r.my._id}/complete`), 'Marked complete')}>Mark complete</button>}
+                      {hr && (
+                        <>
+                          <button type="button" className="btn sm" onClick={() => open({ kind: 'edit', course: r })}>Edit</button>
+                          <button type="button" className="btn sm ghost" onClick={() => open({ kind: 'assign', course: r })}>Assign</button>
+                          <button type="button" className="btn sm ghost" onClick={() => open({ kind: 'delete', course: r })}>Delete</button>
+                        </>
+                      )}
                     </div>
                   ),
                 },
@@ -88,7 +133,24 @@ export function Learning() {
           fields={[{ n: 'title', l: 'Title', req: true }, { n: 'category', l: 'Category', t: 'select', o: ['Compliance', 'Technical', 'Leadership', 'Soft skills', 'Product', 'Safety'] }, { n: 'mode', l: 'Mode', t: 'select', o: ['E-learning', 'Instructor-led', 'Workshop', 'Blended'] }, { n: 'hours', l: 'Hours', t: 'number', min: 0.5, step: 0.5, req: true }, { n: 'mandatory', l: 'Mandatory', t: 'checkbox', help: 'Assign to every current and future employee' }]}
           onSubmit={(v) => act(() => post('/learning/courses', { ...v, hours: Number(v.hours), mandatory: !!v.mandatory }), 'Course added')} />
       )}
+      {dlg?.kind === 'edit' && (
+        <FormModal title={`Edit course: ${dlg.course.title}`} onClose={close}
+          initial={{ title: dlg.course.title, category: dlg.course.category, mode: dlg.course.mode, hours: dlg.course.hours, mandatory: !!dlg.course.mandatory }}
+          fields={[{ n: 'title', l: 'Title', req: true }, { n: 'category', l: 'Category', t: 'select', o: ['Compliance', 'Technical', 'Leadership', 'Soft skills', 'Product', 'Safety'] }, { n: 'mode', l: 'Mode', t: 'select', o: ['E-learning', 'Instructor-led', 'Workshop', 'Blended'] }, { n: 'hours', l: 'Hours', t: 'number', min: 0.5, step: 0.5, req: true }, { n: 'mandatory', l: 'Mandatory', t: 'checkbox', help: 'Assign to every current and future employee' }]}
+          onSubmit={(v) => act(() => patch(`/learning/courses/${dlg.course._id}`, { ...v, hours: Number(v.hours), mandatory: !!v.mandatory }), 'Course updated')} />
+      )}
+      {dlg?.kind === 'view' && <ViewCourse course={dlg.course} hr={hr} onClose={close} />}
       {dlg?.kind === 'assign' && <Assign course={dlg.course} onClose={close} />}
+      {dlg?.kind === 'delete' && (
+        <Confirm
+          title="Delete course?"
+          message={`Permanently delete "${dlg.course.title}" and remove its enrollment records?`}
+          ok="Delete course"
+          danger
+          onClose={close}
+          onConfirm={() => act(() => del(`/learning/courses/${dlg.course._id}`), 'Course deleted')}
+        />
+      )}
     </>
   );
 }

@@ -2,10 +2,34 @@ import { useState, useMemo } from 'react';
 import { useAction, useDialog, useGet } from '../hooks/data';
 import { useEmployeeOptions, useSettings, useStorage } from '../hooks/options';
 import { Async, Card, Confirm, FormModal, Modal, PageHead, Pill, Table, Tabs, Empty } from '../components/ui';
-import { download, openFile, patch, post, saveBlob, uploadFile } from '../services/api';
+import { download, get, openFile, patch, post, postFormData, saveBlob, uploadFile } from '../services/api';
 import { fdate, fdt, inr, todayIST } from '../services/format';
 import { ApiError } from '../services/api';
 import { SetupLinkNotice } from '../features/accounts/SetupLinkNotice';
+import { ResumeUploadTab } from '../features/recruitment/ResumeUploadTab';
+import { InterviewsTab } from '../features/recruitment/InterviewsTab';
+
+async function openCandidateResume(c: { resumeFileId?: string; resumeDraftId?: string }) {
+  if (c.resumeFileId) {
+    await openFile(c.resumeFileId);
+    return;
+  }
+  if (!c.resumeDraftId) return;
+  const data = await get<{ filename: string; contentType: string; dataBase64: string }>(
+    `/talent/resumes/drafts/${c.resumeDraftId}/file`
+  );
+  const bin = atob(data.dataBase64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const blob = new Blob([bytes], { type: data.contentType || 'application/octet-stream' });
+  if (data.contentType === 'application/pdf') {
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } else {
+    saveBlob(blob, data.filename || 'resume.docx');
+  }
+}
 
 const STAGES = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired', 'Rejected'] as const;
 
@@ -274,7 +298,6 @@ function Pipeline({
   const [stageFilter, setStageFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [ratingFilter, setRatingFilter] = useState('');
-  const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
 
   const openReqs = (reqs.data?.items || []).filter((r: any) => r.status === 'Open');
   const allCandidates: any[] = q.data?.items || [];
@@ -375,22 +398,6 @@ function Pipeline({
         title="Candidate pipeline"
         actions={
           <div className="inline" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <div className="btn-group" role="group" aria-label="Pipeline view mode">
-              <button
-                className={`btn sm ${viewMode === 'kanban' ? 'primary' : 'ghost'}`}
-                onClick={() => setViewMode('kanban')}
-                title="Board view"
-              >
-                Kanban
-              </button>
-              <button
-                className={`btn sm ${viewMode === 'list' ? 'primary' : 'ghost'}`}
-                onClick={() => setViewMode('list')}
-                title="Table view"
-              >
-                List
-              </button>
-            </div>
             <button
               className="btn sm primary"
               disabled={!openReqs.length}
@@ -515,144 +522,6 @@ function Pipeline({
               );
             }
 
-            // List / Table view
-            if (viewMode === 'list') {
-              return (
-                <Table
-                  rows={filteredCandidates}
-                  cols={[
-                    {
-                      h: 'Candidate',
-                      f: (c: any) => (
-                        <div>
-                          <button
-                            className="link"
-                            style={{ fontWeight: 600, padding: 0, textAlign: 'left' }}
-                            onClick={() => open({ kind: 'details', c })}
-                          >
-                            {c.name}
-                          </button>
-                          <div className="sm muted">
-                            <a href={`mailto:${c.email}`} className="muted">
-                              {c.email}
-                            </a>
-                            {c.phone && ` · ${c.phone}`}
-                          </div>
-                        </div>
-                      ),
-                    },
-                    {
-                      h: 'Requisition',
-                      f: (c: any) => (
-                        <div>
-                          <b>{c.requisitionId?.title || '—'}</b>
-                          <div className="sm muted">{c.requisitionId?.code} · {c.requisitionId?.dept}</div>
-                        </div>
-                      ),
-                    },
-                    {
-                      h: 'Stage',
-                      f: (c: any) => <Pill>{c.stage}</Pill>,
-                    },
-                    {
-                      h: 'Expected CTC',
-                      f: (c: any) => inr(c.expectedCtcPaise),
-                      num: true,
-                    },
-                    {
-                      h: 'Rating',
-                      f: (c: any) =>
-                        c.rating ? (
-                          <span title={`${c.rating} of 5 stars`} style={{ color: 'var(--accent, #f59e0b)' }}>
-                            {'★'.repeat(c.rating)}
-                          </span>
-                        ) : (
-                          <span className="muted sm">Unrated</span>
-                        ),
-                    },
-                    {
-                      h: 'Source',
-                      f: (c: any) => c.source || <span className="muted">—</span>,
-                    },
-                    {
-                      h: 'Offer / Status',
-                      f: (c: any) => {
-                        const offer = candidateOfferMap.get(c._id);
-                        if (c.stage === 'Hired') return <span className="pill good sm">Hired</span>;
-                        if (!offer) {
-                          if (c.stage === 'Offer') {
-                            return (
-                              <button
-                                className="btn sm ghost"
-                                onClick={() => open({ kind: 'draftOffer', c })}
-                              >
-                                + Draft offer
-                              </button>
-                            );
-                          }
-                          return <span className="muted sm">—</span>;
-                        }
-                        return (
-                          <div className="inline" style={{ gap: 4 }}>
-                            <Pill>{offer.status}</Pill>
-                            <button
-                              className="btn sm ghost"
-                              style={{ padding: '2px 6px', fontSize: '0.75rem' }}
-                              onClick={() => open({ kind: 'viewOffer', id: offer._id })}
-                            >
-                              View
-                            </button>
-                          </div>
-                        );
-                      },
-                    },
-                    {
-                      h: 'Actions',
-                      f: (c: any) => {
-                        const next = NEXT_STAGE[c.stage];
-                        const offer = candidateOfferMap.get(c._id);
-                        const isAccepted = offer?.status === 'Accepted';
-                        return (
-                          <div className="inline" style={{ gap: 4 }}>
-                            {next && (
-                              <button
-                                className="btn sm primary"
-                                disabled={busyCandidateId === c._id}
-                                onClick={() => handleStageMove(c._id, c.name, next)}
-                              >
-                                {next} →
-                              </button>
-                            )}
-                            {c.stage === 'Offer' && isAccepted && (
-                              <button
-                                className="btn sm primary"
-                                onClick={() => open({ kind: 'hire', c })}
-                              >
-                                Hire ✓
-                              </button>
-                            )}
-                            <button
-                              className="btn sm ghost"
-                              onClick={() => open({ kind: 'notes', c })}
-                              title="Edit feedback & rating"
-                            >
-                              Notes
-                            </button>
-                            <button
-                              className="btn sm ghost"
-                              onClick={() => open({ kind: 'details', c })}
-                            >
-                              Details
-                            </button>
-                          </div>
-                        );
-                      },
-                    },
-                  ]}
-                />
-              );
-            }
-
             // Kanban board view
             return (
               <div className="kanban-wrap">
@@ -722,14 +591,25 @@ function Pipeline({
                                 {c.phone && <span className="muted">· {c.phone}</span>}
                               </div>
 
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem', marginTop: 2 }}>
-                                <span>Exp: <b>{inr(c.expectedCtcPaise)}</b></span>
-                                {c.source && (
+                              {c.source && (
+                                <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', fontSize: '0.8rem', marginTop: 2, gap: 6, flexWrap: 'wrap' }}>
                                   <span className="pill info sm" style={{ fontSize: '0.72rem', padding: '1px 6px' }}>
                                     {c.source}
                                   </span>
-                                )}
-                              </div>
+                                  {c.coolingPeriodUntil && new Date(c.coolingPeriodUntil) > new Date() && (
+                                    <span className="pill warn sm" style={{ fontSize: '0.72rem', padding: '1px 6px' }} title={c.coolingReason || '3-month cooling period'}>
+                                      Cooling until {fdate(c.coolingPeriodUntil)}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                              {!c.source && c.coolingPeriodUntil && new Date(c.coolingPeriodUntil) > new Date() && (
+                                <div style={{ marginTop: 2 }}>
+                                  <span className="pill warn sm" style={{ fontSize: '0.72rem', padding: '1px 6px' }} title={c.coolingReason || '3-month cooling period'}>
+                                    Cooling until {fdate(c.coolingPeriodUntil)}
+                                  </span>
+                                </div>
+                              )}
 
                               {c.notes && (
                                 <div
@@ -796,11 +676,11 @@ function Pipeline({
                               )}
 
                               {/* Resume action if attached */}
-                              {c.resumeFileId && (
+                              {(c.resumeFileId || c.resumeDraftId) && (
                                 <div>
                                   <button
                                     className="link sm"
-                                    onClick={() => act(() => openFile(c.resumeFileId))}
+                                    onClick={() => act(() => openCandidateResume(c))}
                                   >
                                     📄 View Résumé
                                   </button>
@@ -903,13 +783,6 @@ function Pipeline({
             requisitionId: rid && openReqs.some((r: any) => r._id === rid) ? rid : openReqs[0]?._id,
             source: 'Referral',
           }}
-          intro={
-            !storage?.enabled ? (
-              <div className="alert info" style={{ marginBottom: 12 }}>
-                Résumé upload is disabled because private file storage is not configured.
-              </div>
-            ) : undefined
-          }
           fields={[
             {
               n: 'requisitionId',
@@ -928,18 +801,10 @@ function Pipeline({
               o: SOURCES,
             },
             {
-              n: 'expectedCtc',
-              l: 'Expected annual CTC (₹)',
-              t: 'number',
-              min: 0,
-              ph: 'e.g. 1500000',
-            },
-            {
               n: 'resume',
               l: 'Résumé document (PDF/DOCX, up to 5 MB)',
               t: 'file',
               accept: '.pdf,.docx',
-              disabled: !storage?.enabled,
               full: true,
             },
             {
@@ -950,7 +815,29 @@ function Pipeline({
             },
           ]}
           onSubmit={async (v) => {
-            const resumeFileId = v.resume ? await uploadFile(v.resume, 'resume') : undefined;
+            let resumeFileId: string | undefined;
+            let resumeDraftId: string | undefined;
+            if (v.resume) {
+              if (storage?.enabled) {
+                resumeFileId = await uploadFile(v.resume, 'resume');
+              } else {
+                const fd = new FormData();
+                fd.append('resumes', v.resume);
+                if (v.requisitionId) fd.append('requisitionId', v.requisitionId);
+                const uploaded = await postFormData<{ items?: Array<{ _id: string; status: string; errorMessage?: string }> }>(
+                  '/talent/resumes/upload',
+                  fd
+                );
+                const item = uploaded?.items?.[0];
+                if (!item?._id) {
+                  throw new Error(item?.errorMessage || 'Failed to upload résumé file.');
+                }
+                if (item.status === 'failed' && item.errorMessage) {
+                  throw new Error(item.errorMessage);
+                }
+                resumeDraftId = item._id;
+              }
+            }
             await act(
               () =>
                 post('/talent/candidates', {
@@ -959,9 +846,9 @@ function Pipeline({
                   email: v.email,
                   phone: v.phone || undefined,
                   source: v.source,
-                  expectedCtc: Number(v.expectedCtc || 0),
                   notes: v.notes,
                   resumeFileId,
+                  resumeDraftId,
                 }),
               'Candidate added to pipeline'
             );
@@ -1013,10 +900,6 @@ function Pipeline({
                 {dlg.c.phone ? <a href={`tel:${dlg.c.phone}`}>{dlg.c.phone}</a> : '—'}
               </div>
               <div>
-                <span className="sm muted" style={{ display: 'block' }}>Expected CTC</span>
-                <b>{inr(dlg.c.expectedCtcPaise)}</b>
-              </div>
-              <div>
                 <span className="sm muted" style={{ display: 'block' }}>Rating</span>
                 {dlg.c.rating ? (
                   <span style={{ color: 'var(--accent, #f59e0b)' }}>
@@ -1036,15 +919,24 @@ function Pipeline({
               </div>
             </div>
 
-            {dlg.c.resumeFileId && (
+            {(dlg.c.resumeFileId || dlg.c.resumeDraftId) && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 6 }}>
                 <span>📄 <b>Résumé attached</b></span>
                 <button
                   className="btn sm ghost"
-                  onClick={() => act(() => openFile(dlg.c.resumeFileId))}
+                  onClick={() => act(() => openCandidateResume(dlg.c))}
                 >
                   Download / View file
                 </button>
+              </div>
+            )}
+
+            {dlg.c.coolingPeriodUntil && new Date(dlg.c.coolingPeriodUntil) > new Date() && (
+              <div className="alert warn">
+                <b>3-Month Cooling Period Active</b>
+                <span>
+                  Rejected after interview — re-application is restricted until <b>{fdate(dlg.c.coolingPeriodUntil)}</b>.
+                </span>
               </div>
             )}
 
@@ -1140,7 +1032,6 @@ function Pipeline({
           initial={{
             rating: String(dlg.c.rating || '0'),
             notes: dlg.c.notes || '',
-            expectedCtc: dlg.c.expectedCtcPaise ? dlg.c.expectedCtcPaise / 100 : '',
           }}
           fields={[
             {
@@ -1155,13 +1046,6 @@ function Pipeline({
                 ['4', '4 ★★★★ — Very strong'],
                 ['5', '5 ★★★★★ — Exceptional hire'],
               ],
-            },
-            {
-              n: 'expectedCtc',
-              l: 'Expected CTC (₹/yr)',
-              t: 'number',
-              min: 0,
-              ph: 'e.g. 1800000',
             },
             {
               n: 'notes',
@@ -1194,7 +1078,9 @@ function Pipeline({
           intro={
             <div className="alert bad" style={{ marginBottom: 12 }}>
               Are you sure you want to move <b>{dlg.c.name}</b> to the <b>Rejected</b> stage?
-              You can document the decision reason below, which will be preserved in the candidate record.
+              {(dlg.c.stage === 'Interview' || dlg.c.stage === 'Offer')
+                ? ' Rejecting after attending an interview will automatically trigger a 3-month cooling period.'
+                : ' You can document the decision reason below, which will be preserved in the candidate record.'}
             </div>
           }
           fields={[
@@ -1288,11 +1174,36 @@ function Pipeline({
           title={`Draft offer letter for ${dlg.c.name}`}
           onClose={close}
           initial={{
+            template: (() => {
+              const dept = String(dlg.c.requisitionId?.dept || '').toLowerCase();
+              if (dept.includes('eng')) return 'engineering';
+              if (dept.includes('sale') || dept.includes('business')) return 'sales';
+              if (dept.includes('hr') || dept.includes('human')) return 'hr';
+              if (dept.includes('fin') || dept.includes('account')) return 'finance';
+              if (dept.includes('legal')) return 'legal';
+              if (dept.includes('manage')) return 'management';
+              return 'general';
+            })(),
             designation: dlg.c.requisitionId?.title || '',
             joiningDate: todayIST(),
             ctc: dlg.c.expectedCtcPaise ? dlg.c.expectedCtcPaise / 100 : '',
           }}
           fields={[
+            {
+              n: 'template',
+              l: 'Offer letter template',
+              t: 'select',
+              req: true,
+              o: [
+                ['general', 'General'],
+                ['engineering', 'Engineering'],
+                ['sales', 'Sales'],
+                ['hr', 'HR'],
+                ['finance', 'Finance'],
+                ['legal', 'Legal'],
+                ['management', 'Management'],
+              ],
+            },
             { n: 'designation', l: 'Designation / Title', req: true },
             { n: 'location', l: 'Work location', ph: 'e.g. Chennai' },
             { n: 'joiningDate', l: 'Expected joining date', t: 'date', min: todayIST(), req: true },
@@ -1303,8 +1214,8 @@ function Pipeline({
               () =>
                 post('/talent/offers', {
                   candidateId: dlg.c._id,
-                  template: 'standard',
                   ...v,
+                  template: v.template || 'general',
                   ctc: Number(v.ctc),
                 }),
               'Offer drafted successfully'
@@ -1338,6 +1249,8 @@ function OfferEditor({ id, onClose }: { id: string; onClose: () => void }) {
   const [confirm, setConfirm] = useState<string | null>(null);
   const [aiProposal, setAiProposal] = useState<any>(null);
   const [emailConfirm, setEmailConfirm] = useState(false);
+  const [recipientEmail, setRecipientEmail] = useState('');
+  const [updateCandidateEmail, setUpdateCandidateEmail] = useState(true);
 
   if (!o) return <Modal title="Offer" onClose={onClose}><p>Loading offer details…</p></Modal>;
   const latest = o.versions[o.versions.length - 1];
@@ -1449,7 +1362,11 @@ function OfferEditor({ id, onClose }: { id: string; onClose: () => void }) {
               className="btn primary"
               disabled={!!busy || text !== null}
               title={text !== null ? 'Save edits first' : 'Send formal letter with PDF attachment via SMTP'}
-              onClick={() => setEmailConfirm(true)}
+              onClick={() => {
+                setRecipientEmail(o.candidateId?.email || '');
+                setUpdateCandidateEmail(true);
+                setEmailConfirm(true);
+              }}
             >
               {busy === 'sendEmail' ? 'Sending…' : 'Send via email (PDF)'}
             </button>
@@ -1592,21 +1509,58 @@ function OfferEditor({ id, onClose }: { id: string; onClose: () => void }) {
         </Modal>
       )}
 
-      {/* Email dispatch confirmation modal */}
+      {/* Email dispatch modal with editable recipient email */}
       {emailConfirm && (
-        <Confirm
-          title="Send offer letter via email"
-          onClose={() => setEmailConfirm(false)}
-          ok="Send email now"
-          message={`Send the formal offer letter to ${o.candidateId?.name} (${o.candidateId?.email || 'no email'}) with a PDF attachment via SMTP? Once sent, the offer status will be marked Sent.`}
-          onConfirm={() =>
-            run(
-              'sendEmail',
-              () => post(`/talent/offers/${o._id}/send-email`),
-              `Offer letter emailed to ${o.candidateId?.email}`
-            )
-          }
-        />
+        <Modal title="Send offer letter via email" onClose={() => setEmailConfirm(false)}>
+          <form
+            className="stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const target = recipientEmail.trim();
+              if (!target) return;
+              setEmailConfirm(false);
+              await run(
+                'sendEmail',
+                () =>
+                  post(`/talent/offers/${o._id}/send-email`, {
+                    email: target,
+                    updateCandidateEmail,
+                  }),
+                `Offer letter emailed to ${target}`,
+              );
+            }}
+          >
+            <p className="sm">
+              Send the formal offer letter to <b>{o.candidateId?.name}</b> with a PDF attachment via SMTP? Once sent, the offer status will be marked <b>Sent</b>.
+            </p>
+            <div className="fld">
+              <label>Recipient Email <span className="req">*</span></label>
+              <input
+                required
+                type="email"
+                value={recipientEmail}
+                onChange={(e) => setRecipientEmail(e.target.value)}
+                placeholder="candidate@example.com"
+              />
+            </div>
+            <label className="chk">
+              <input
+                type="checkbox"
+                checked={updateCandidateEmail}
+                onChange={(e) => setUpdateCandidateEmail(e.target.checked)}
+              />
+              Also update candidate's email address on file
+            </label>
+            <div className="dlg-actions">
+              <button type="button" className="btn ghost" onClick={() => setEmailConfirm(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn primary" disabled={!recipientEmail.trim() || busy === 'sendEmail'}>
+                {busy === 'sendEmail' ? 'Sending…' : 'Send email now'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {confirm && (
@@ -1764,7 +1718,7 @@ function Offers() {
           onClose={close}
           initial={{
             candidateId: atOffer[0]?._id,
-            template: tpl.data?.templates?.[0]?.key || 'standard',
+            template: tpl.data?.templates?.[0]?.key || 'general',
             designation: atOffer[0]?.requisitionId?.title || '',
             joiningDate: todayIST(),
             ctc: atOffer[0]?.expectedCtcPaise ? atOffer[0].expectedCtcPaise / 100 : '',
@@ -1809,7 +1763,7 @@ function Offers() {
 }
 
 // ---------------- Main Recruitment Component ----------------
-type Tab = 'pipeline' | 'requisitions' | 'offers';
+type Tab = 'resumes' | 'pipeline' | 'interviews' | 'requisitions' | 'offers';
 
 export function Recruitment() {
   const [tab, setTab] = useState<Tab>('pipeline');
@@ -1850,13 +1804,34 @@ export function Recruitment() {
 
       <Tabs
         tabs={[
+          ['resumes', 'Resume upload'],
           ['pipeline', `Pipeline (${totalCandsCount})`],
+          ['interviews', 'Interviews'],
           ['requisitions', `Requisitions (${reqsQ.data?.items?.length || 0})`],
           ['offers', `Offers (${offersQ.data?.items?.length || 0})`],
         ]}
         value={tab}
         onChange={setTab}
       />
+
+      {tab === 'interviews' && (
+        <InterviewsTab
+          onDecisionMade={() => {
+            candsQ.refetch();
+            offersQ.refetch();
+          }}
+        />
+      )}
+
+      {tab === 'resumes' && (
+        <ResumeUploadTab
+          onCandidateSaved={(reqId) => {
+            if (reqId) setSelectedReqId(reqId);
+            candsQ.refetch();
+            setTab('pipeline');
+          }}
+        />
+      )}
 
       {tab === 'pipeline' && (
         <Pipeline

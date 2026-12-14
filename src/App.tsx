@@ -1,7 +1,7 @@
 import { lazy, Suspense, type ComponentType, type JSX } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth, useMe } from './hooks/auth';
-import { Layout, NAV } from './components/Layout';
+import { canViewNav, Layout, NAV } from './components/Layout';
 import { Loading } from './components/ui';
 import { Login, SetupPassword } from './pages/Login';
 
@@ -15,6 +15,7 @@ const Analytics = lazyPage(() => import('./pages/Analytics'), 'Analytics');
 const TeamReports = lazyPage(() => import('./pages/TeamReports'), 'TeamReports');
 const Planning = lazyPage(() => import('./pages/Planning'), 'Planning');
 const Recruitment = lazyPage(() => import('./pages/Recruitment'), 'Recruitment');
+const Interviews = lazyPage(() => import('./pages/Interviews'), 'Interviews');
 const Onboarding = lazyPage(() => import('./pages/Onboarding'), 'Onboarding');
 const Employees = lazyPage(() => import('./pages/Employees'), 'Employees');
 const EmployeeProfiles = lazyPage(() => import('./pages/EmployeeProfiles'), 'EmployeeProfiles');
@@ -51,6 +52,7 @@ function Gate({ path, children }: { path: string; children: JSX.Element }) {
   const me = useMe();
   const item = NAV.find((n) => n[0] === path);
   if (item && item.length > 1 && !(item[2] as string[]).includes(me.user.role)) return <div className="alert warn" role="alert"><b>Not available for your role</b><span>This screen is for {(item[2] as string[]).map((r) => ({ hr: 'HR admins', manager: 'managers', employee: 'employees' })[r]).join(' and ')}.</span></div>;
+  if (!canViewNav(me, path)) return <div className="alert warn" role="alert"><b>Access restricted</b><span>Your HR Admin account does not have view permission for this module.</span></div>;
   return children;
 }
 
@@ -72,6 +74,7 @@ export function App() {
         <Route path="team-reports" element={<Gate path="/team-reports"><TeamReports /></Gate>} />
         <Route path="planning" element={<Gate path="/planning"><Planning /></Gate>} />
         <Route path="recruitment" element={<Gate path="/recruitment"><Recruitment /></Gate>} />
+        <Route path="interviews" element={<Gate path="/interviews"><Interviews /></Gate>} />
         <Route path="onboarding" element={<Gate path="/onboarding"><Onboarding /></Gate>} />
         <Route path="onboarding/:employeeId" element={<Gate path="/onboarding"><Onboarding /></Gate>} />
         <Route path="employees" element={<Gate path="/employees"><Employees /></Gate>} />

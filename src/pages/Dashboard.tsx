@@ -5,6 +5,7 @@ import { useGet } from '../hooks/data';
 import { Async, Card, Empty, Kpi, Modal } from '../components/ui';
 import { fdate, fmonth, greetingName, inr, todayFormattedIST } from '../services/format';
 import { PunchCard } from '../features/attendance/PunchCard';
+import { AssignedInterviewsPanel } from '../features/recruitment/AssignedInterviewsPanel';
 import {
   ArrowUpRightIcon,
   BarChart3Icon,
@@ -419,6 +420,7 @@ export function Dashboard() {
                       </div>
                     </Card>
                   )}
+                  {(me.user.role === 'manager' || me.user.role === 'hr') && <AssignedInterviewsPanel hideWhenEmpty />}
                 </section>
               )}
 

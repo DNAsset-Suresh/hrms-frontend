@@ -731,21 +731,25 @@ export function AddEmployeeModal({
   settings,
   mgrOpts,
   workLocOpts,
+  defaultRole = 'employee',
+  title,
 }: {
   onClose: () => void;
   onCreated: (setupUrl: string) => void;
   settings: any;
   mgrOpts: [string, string][];
   workLocOpts: [string, string][];
+  defaultRole?: 'employee' | 'manager' | 'hr';
+  title?: string;
 }) {
   const [values, setValues] = useState<Record<string, any>>(() => ({
-    role: 'employee',
+    role: defaultRole,
     employmentType: 'Full-Time',
     status: 'Active',
     probationMonths: 6,
     createLogin: true,
     state: settings?.workStates?.[0] || 'Karnataka',
-    dept: settings?.departments?.[0] || 'Engineering',
+    dept: defaultRole === 'hr' && settings?.departments?.includes('Human Resources') ? 'Human Resources' : (settings?.departments?.[0] || 'Engineering'),
     managerId: '',
     workLocationId: '',
   }));
@@ -909,8 +913,16 @@ export function AddEmployeeModal({
     }
   };
 
+  const modalTitle =
+    title ||
+    (defaultRole === 'manager'
+      ? 'Add manager'
+      : defaultRole === 'hr'
+        ? 'Add HR admin'
+        : 'Add employee');
+
   return (
-    <Modal title="Add employee" onClose={onClose} wide>
+    <Modal title={modalTitle} onClose={onClose} wide>
       <form className="grid-form" noValidate onSubmit={handleSubmit}>
         <div className="full">
 
@@ -1093,7 +1105,7 @@ export function Employees() {
         actions={
           <div className="row">
             <Link className="btn" to="/employees/profiles">Employee Profiles</Link>
-            {me.user.role === 'hr' && <button className="btn primary" onClick={() => open({ kind: 'add' })}>Add employee</button>}
+            {me.user.role === 'hr' && <button className="btn primary" onClick={() => open({ kind: 'add' })}>Add Candidate</button>}
           </div>
         }
       />
@@ -1163,7 +1175,11 @@ export function Employees() {
       {dlg?.kind === 'add' && (
         <AddEmployeeModal
           onClose={close}
-          onCreated={(url) => setLink(url)}
+          defaultRole={dlg.role || 'employee'}
+          onCreated={(url) => {
+            setLink(url);
+            list.refetch();
+          }}
           settings={settings.data}
           mgrOpts={opts('No manager')}
           workLocOpts={workLocOpts('None (no office geofence)')}
