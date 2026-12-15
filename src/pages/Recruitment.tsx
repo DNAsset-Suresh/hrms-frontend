@@ -404,7 +404,7 @@ function Pipeline({
               title={openReqs.length ? 'Add a new candidate' : 'Cannot add candidate: no open requisitions available'}
               onClick={() => open({ kind: 'add' })}
             >
-              + Add candidate
+              + Add Candidate
             </button>
           </div>
         }
@@ -497,7 +497,7 @@ function Pipeline({
                   </p>
                   {openReqs.length ? (
                     <button className="btn primary" onClick={() => open({ kind: 'add' })}>
-                      + Add candidate
+                      + Add Candidate
                     </button>
                   ) : onGoToReqs ? (
                     <button className="btn primary" onClick={onGoToReqs}>
