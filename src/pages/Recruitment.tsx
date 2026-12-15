@@ -1247,7 +1247,6 @@ function OfferEditor({ id, onClose }: { id: string; onClose: () => void }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
   const [confirm, setConfirm] = useState<string | null>(null);
-  const [aiProposal, setAiProposal] = useState<any>(null);
   const [emailConfirm, setEmailConfirm] = useState(false);
   const [recipientEmail, setRecipientEmail] = useState('');
   const [updateCandidateEmail, setUpdateCandidateEmail] = useState(true);
@@ -1268,35 +1267,6 @@ function OfferEditor({ id, onClose }: { id: string; onClose: () => void }) {
       throw e;
     } finally {
       setBusy('');
-    }
-  };
-
-  const handlePolish = async () => {
-    try {
-      const res: any = await run('ai', () => post(`/talent/offers/${o._id}/polish`), 'Polished proposal generated');
-      if (res?.proposal) {
-        setAiProposal(res);
-      }
-    } catch {
-      // error handled in run()
-    }
-  };
-
-  const handleAcceptProposal = async () => {
-    if (!aiProposal) return;
-    try {
-      await run(
-        'saveAi',
-        () =>
-          post(`/talent/offers/${o._id}/versions`, {
-            body: aiProposal.proposal,
-            expectedVersion: aiProposal.expectedVersion,
-          }),
-        'AI-polished version accepted and saved'
-      );
-      setAiProposal(null);
-    } catch {
-      // error handled
     }
   };
 
@@ -1394,18 +1364,6 @@ function OfferEditor({ id, onClose }: { id: string; onClose: () => void }) {
               <button
                 className="btn"
                 disabled={!!busy || text !== null}
-                title={
-                  text !== null
-                    ? 'Save your edits first'
-                    : 'Polishes with Gemini; protected facts (candidate, CTC, joining date) are deterministically validated before showing proposal'
-                }
-                onClick={handlePolish}
-              >
-                {busy === 'ai' ? 'Polishing…' : 'Polish with AI'}
-              </button>
-              <button
-                className="btn"
-                disabled={!!busy || text !== null}
                 onClick={() => setConfirm('Sent')}
               >
                 Mark as sent manually
@@ -1455,59 +1413,6 @@ function OfferEditor({ id, onClose }: { id: string; onClose: () => void }) {
           />
         </details>
       </div>
-
-      {/* Gemini AI Proposal Review Modal */}
-      {aiProposal && (
-        <Modal
-          title={`Review AI proposal (${aiProposal.model})`}
-          onClose={() => setAiProposal(null)}
-          wide
-        >
-          <div className="stack">
-            <div className="alert info">
-              <b>Draft preserved untouched.</b> Review the wording improvements proposed by Gemini below.
-              Every protected detail (candidate name, designation, joining date, CTC, and Annexure A) has been verified.
-            </div>
-
-            <div>
-              <span className="sm muted" style={{ display: 'block', marginBottom: '6px' }}>
-                Protected facts verified:
-              </span>
-              <div className="inline" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
-                {aiProposal.protectedFacts?.map((fact: string, idx: number) => (
-                  <Pill key={idx} kind="good">
-                    ✓ {fact}
-                  </Pill>
-                ))}
-              </div>
-            </div>
-
-            <label className="sm" style={{ fontWeight: 'bold' }}>
-              Polished proposal:
-            </label>
-            <textarea
-              className="letter"
-              rows={14}
-              readOnly
-              value={aiProposal.proposal}
-              style={{ background: 'var(--bg-subtle, #1a202c)' }}
-            />
-
-            <div className="dlg-actions">
-              <button
-                className="btn primary"
-                disabled={busy === 'saveAi'}
-                onClick={handleAcceptProposal}
-              >
-                {busy === 'saveAi' ? 'Saving…' : 'Accept & Save as new version'}
-              </button>
-              <button className="btn ghost" onClick={() => setAiProposal(null)}>
-                Discard proposal
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
 
       {/* Email dispatch modal with editable recipient email */}
       {emailConfirm && (
