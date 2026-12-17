@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth, useMe } from '../hooks/auth';
 import { useGet } from '../hooks/data';
-import { initials, ROLE_LABEL, safeDisplayName } from '../services/format';
+import { greetingName, initials, ROLE_LABEL, safeDisplayName } from '../services/format';
 import { NotificationBell } from './NotificationBell';
 import logo from '../assets/dnasset-logo-white.png';
 import {
@@ -53,15 +53,15 @@ export function canViewNav(me: Me, path: string): boolean {
 }
 /** Navigation mirrors the reference. Hiding links is convenience only: the API enforces every permission. */
 export const NAV: ([string] | [string, string, Role[], boolean?])[] = [
-  ['Overview'], ['/', 'Dashboard', ALL], ['/me', 'My workspace', ALL, true], ['/approvals', 'Approvals', MG], ['/interviews', 'Interviews', ['manager']],
-  ['Work Management'], ['/tasks', 'Tasks', ALL], ['/work-reports', 'Work progress & issues', ALL],
+  ['Overview'], ['/', 'Dashboard', ALL], ['/me', 'My workspace', ALL, true], ['/approvals', 'Approvals', HR], ['/interviews', 'Interviews', ['manager']],
+  ['Work Management'], ['/tasks', 'Tasks', ALL], ['/work-reports', 'Work Progress', ALL],
   ['Reports & Analytics'], ['/team-reports', 'Team reports', MG], ['/analytics', 'Analytics', HR],
   ['Talent'], ['/planning', 'Workforce planning', HR], ['/recruitment', 'Recruitment', HR], ['/onboarding', 'Onboarding', ALL], ['/employees/profiles', 'Employee profiles', ALL],
-  ['Time'], ['/attendance', 'Attendance', ALL], ['/work-locations', 'Work locations', HR], ['/leave', 'Leave', ALL],
+  ['Workforce Management'], ['/attendance', 'Attendance', ALL], ['/work-locations', 'Work locations', HR], ['/leave', 'Leave', ALL],
   ['Pay'], ['/payroll', 'Payroll', ALL], ['/compliance', 'Statutory compliance', HR], ['/compensation', 'Compensation & benefits', ALL], ['/expenses', 'Expenses', ALL],
   ['Growth'], ['/performance', 'Performance', ALL], ['/learning', 'Learning', ALL],
   ['Workplace'], ['/cases', 'Helpdesk & cases', ALL], ['/assets', 'Assets', ALL], ['/offboarding', 'Offboarding', ALL],
-  ['System'], ['/audit', 'Audit log', HR], ['/settings', 'Settings & data', HR], ['/help', 'Help & acceptance tests', ALL],
+  ['System'], ['/audit', 'Audit log', HR], ['/settings', 'Settings', HR],
 ];
 
 type Theme = 'light' | 'dark';
@@ -78,14 +78,26 @@ function applyTheme(t: Theme) {
   document.documentElement.setAttribute('data-theme', t);
 }
 
+function timeOfDayGreeting() {
+  const hr = new Date().getHours();
+  if (hr < 12) return 'Good Morning';
+  if (hr < 17) return 'Good Afternoon';
+  return 'Good Evening';
+}
+
 export function Layout() {
   const me = useMe();
   const { logout } = useAuth();
   const loc = useLocation();
+  const nav = useNavigate();
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [navQ, setNavQ] = useState('');
+  const [navSearchOpen, setNavSearchOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(resolveInitialTheme);
+  const navSearchRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const swipeRef = useRef<{ x: number; y: number; edge: boolean } | null>(null);
 
@@ -151,12 +163,43 @@ export function Layout() {
     };
   }, [menuOpen]);
 
-  const approvals = useGet<{ items: any[] }>(me.user.role !== 'employee' ? '/approvals' : null);
+  const approvals = useGet<{ items: any[] }>(me.user.role === 'hr' ? '/approvals' : null);
   const role = me.user.role;
+  const visibleGroups: { heading: string; items: { path: string; label: string; displayLabel: string }[] }[] = [];
+  for (const n of NAV) {
+    if (n.length === 1) {
+      visibleGroups.push({ heading: n[0], items: [] });
+      continue;
+    }
+    const [path, label, roles, needsEmp] = n;
+    if (!roles.includes(role) || (needsEmp && !me.employee) || !canViewNav(me, path)) continue;
+    const displayLabel = path === '/onboarding' && role === 'employee' ? 'Joining Checklist' : label;
+    if (!visibleGroups.length) visibleGroups.push({ heading: '', items: [] });
+    visibleGroups[visibleGroups.length - 1].items.push({ path, label, displayLabel });
+  }
+  const navMatches = navQ.trim()
+    ? visibleGroups.flatMap((g) => g.items.map((it) => ({ ...it, group: g.heading }))).filter((it) => it.displayLabel.toLowerCase().includes(navQ.trim().toLowerCase()))
+    : [];
+  useEffect(() => {
+    if (!navSearchOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (navSearchRef.current && !navSearchRef.current.contains(e.target as Node)) setNavSearchOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNavSearchOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [navSearchOpen]);
   const rawName = me.employee?.name || me.user.displayName;
   const name = safeDisplayName(rawName, role);
+  const greetFirst = greetingName(rawName, role);
+  const greetingTime = timeOfDayGreeting();
   const ini = initials(rawName, role);
-  let group = '';
 
   return (
     <div
@@ -185,32 +228,61 @@ export function Layout() {
           </button>
         </div>
         <nav>
-          {NAV.map((n) => {
-            if (n.length === 1) { group = n[0]; return null; }
-            const [path, label, roles, needsEmp] = n;
-            if (!roles.includes(role) || (needsEmp && !me.employee) || !canViewNav(me, path)) return null;
-            const g = group; group = '';
-            const displayLabel = path === '/onboarding' && role === 'employee' ? 'Joining Checklist' : label;
-            const pend = path === '/approvals' && approvals.data?.items.length ? approvals.data.items.length : 0;
-            return (
-              <div key={path} style={{ display: 'contents' }}>
-                {g && <div className="nav-g">{g}</div>}
-                <NavLink
-                  to={path}
-                  end={path === '/' || path === '/employees'}
-                  data-tooltip={collapsed ? displayLabel : undefined}
-                  aria-label={collapsed ? displayLabel : undefined}
-                  className={({ isActive }) => `nav-i ${isActive ? 'on' : ''}`}
-                >
-                  <span className="nav-l">
-                    <NavIcon path={path} size={17} />
-                    <span className="nav-lbl">{displayLabel}</span>
-                  </span>
-                  {pend > 0 && <span className="badge" aria-label={`${pend} pending`}>{pend}</span>}
-                </NavLink>
-              </div>
-            );
-          })}
+          {visibleGroups
+            .filter((grp) => grp.items.length > 0)
+            .map((grp) => {
+              const isGrpCollapsed = !collapsed && !!collapsedGroups[grp.heading];
+              return (
+                <div key={grp.heading} className="nav-sec">
+                  {grp.heading && !collapsed && (
+                    <button
+                      type="button"
+                      className="nav-g nav-g-btn"
+                      style={{
+                        appearance: 'none',
+                        WebkitAppearance: 'none',
+                        background: 'transparent',
+                        border: 0,
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      }}
+                      aria-expanded={!isGrpCollapsed}
+                      onClick={() =>
+                        setCollapsedGroups((prev) => ({ ...prev, [grp.heading]: !prev[grp.heading] }))
+                      }
+                    >
+                      <span>{grp.heading}</span>
+                      <ChevronDownIcon size={12} className={`nav-g-chev ${isGrpCollapsed ? 'is-closed' : ''}`} />
+                    </button>
+                  )}
+                  {!isGrpCollapsed && (
+                    <div className="nav-sec-items">
+                      {grp.items.map((it) => {
+                        const pend = it.path === '/approvals' && approvals.data?.items.length ? approvals.data.items.length : 0;
+                        return (
+                          <NavLink
+                            key={it.path}
+                            to={it.path}
+                            end={it.path === '/' || it.path === '/employees'}
+                            data-tooltip={collapsed ? it.displayLabel : undefined}
+                            aria-label={collapsed ? it.displayLabel : undefined}
+                            className={({ isActive }) => `nav-i ${isActive ? 'on' : ''}`}
+                          >
+                            <span className="nav-l">
+                              <NavIcon path={it.path} size={17} />
+                              <span className="nav-lbl">{it.displayLabel}</span>
+                            </span>
+                            {pend > 0 && <span className="badge" aria-label={`${pend} pending`}>{pend}</span>}
+                          </NavLink>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
         </nav>
         <div className="side-bottom">
           <div className="side-art" aria-hidden="true">
@@ -242,18 +314,83 @@ export function Layout() {
           >
             <MenuIcon size={19} />
           </button>
+          <div className="top-greet">
+            <b>Hello, {greetFirst} <span className="welcome-wave" aria-hidden="true">👋</span></b>
+            <small>{greetingTime}</small>
+          </div>
           <span className="spacer" />
-          <button
-            type="button"
-            className="btn sm theme-btn"
-            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            aria-pressed={theme === 'dark'}
-            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-          >
-            {theme === 'dark' ? <MoonIcon size={14} /> : <SunIcon size={14} />}
-            <span>{theme === 'dark' ? 'Dark' : 'Light'}</span>
-          </button>
+          <div className="top-search-wrap" ref={navSearchRef}>
+            <svg className="top-search-ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              type="search"
+              className="top-search"
+              placeholder="Search modules…"
+              aria-label="Jump to module"
+              value={navQ}
+              onFocus={() => setNavSearchOpen(true)}
+              onChange={(e) => {
+                setNavQ(e.target.value);
+                setNavSearchOpen(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && navMatches.length > 0) {
+                  nav(navMatches[0].path);
+                  setNavQ('');
+                  setNavSearchOpen(false);
+                }
+              }}
+            />
+            {navSearchOpen && navQ.trim() && (
+              <div className="top-search-pop" role="listbox" aria-label="Module results">
+                {navMatches.length === 0 ? (
+                  <div className="sm muted" style={{ padding: '10px 12px' }}>No matching modules.</div>
+                ) : (
+                  navMatches.slice(0, 8).map((m) => (
+                    <button
+                      key={m.path}
+                      type="button"
+                      className="top-search-item"
+                      role="option"
+                      onClick={() => {
+                        nav(m.path);
+                        setNavQ('');
+                        setNavSearchOpen(false);
+                      }}
+                    >
+                      <NavIcon path={m.path} size={15} />
+                      <span>{m.displayLabel}</span>
+                      <small className="muted">{m.group}</small>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+          <div className="theme-seg" role="group" aria-label="Color theme">
+            <button
+              type="button"
+              className={theme === 'light' ? 'on' : ''}
+              onClick={() => setTheme('light')}
+              aria-pressed={theme === 'light'}
+              title="Light mode"
+            >
+              <SunIcon size={13} />
+              <span>Light</span>
+            </button>
+            <button
+              type="button"
+              className={theme === 'dark' ? 'on' : ''}
+              onClick={() => setTheme('dark')}
+              aria-pressed={theme === 'dark'}
+              title="Dark mode"
+            >
+              <MoonIcon size={13} />
+              <span>Dark</span>
+            </button>
+          </div>
           <NotificationBell />
           <div className="user-wrap" ref={userMenuRef}>
             <button

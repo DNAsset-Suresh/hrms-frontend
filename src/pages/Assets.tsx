@@ -31,14 +31,14 @@ export function Assets() {
               )}
               <Card title="Register" actions={hr && <><label className="sr-only" htmlFor="as-st">Status</label><select id="as-st" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All</option>{['In stock', 'Assigned', 'Under repair', 'Retired'].map((s) => <option key={s}>{s}</option>)}</select></>}>
                 <Table rows={rows} empty={hr ? 'No assets registered.' : 'No assets assigned to you.'} cols={[
-                  { h: 'Code', k: 'code' },
+                  { h: 'Code', f: (a: any) => <span className="mono nowrap">{a.code}</span> },
                   { h: 'Asset', f: (a: any) => <><b>{a.type}</b> {a.model}<div className="sm muted mono">{a.serial}</div></> },
-                  ...(hr ? [{ h: 'Value', f: (a: any) => inr(a.valuePaise), num: true }, { h: 'With', f: (a: any) => a.assignedTo?.name || '—' }] : [{ h: 'Since', f: (a: any) => fdate(a.assignedOn) }]),
+                  ...(hr ? [{ h: 'Value', f: (a: any) => inr(a.valuePaise), num: true }, { h: 'With', f: (a: any) => <span className="nowrap">{a.assignedTo?.name || '—'}</span> }] : [{ h: 'Since', f: (a: any) => <span className="nowrap">{fdate(a.assignedOn)}</span> }]),
                   { h: 'Status', f: (a: any) => <Pill>{a.status}</Pill> },
                   {
                     h: 'Actions',
                     f: (a: any) => (
-                      <div className="inline">
+                      <div className="inline" style={{ flexWrap: 'nowrap', gap: 6 }}>
                         <button type="button" className="btn sm" onClick={() => open({ kind: 'view', a })}>View</button>
                         {hr && (
                           <>

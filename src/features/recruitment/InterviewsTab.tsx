@@ -319,8 +319,13 @@ export function InterviewsTab({ onDecisionMade }: { onDecisionMade?: () => void 
                 </select>
               </div>
               <div className="fld">
-                <label>HR Remarks</label>
-                <input value={decisionRemarks} onChange={(e) => setDecisionRemarks(e.target.value)} />
+                <label>HR Remarks {decisionStatus === 'Rejected' ? '*' : ''}</label>
+                <input
+                  required={decisionStatus === 'Rejected'}
+                  placeholder={decisionStatus === 'Rejected' ? 'Required reason for rejection…' : 'Optional remarks…'}
+                  value={decisionRemarks}
+                  onChange={(e) => setDecisionRemarks(e.target.value)}
+                />
               </div>
               <div className="fld full">
                 <label className="chk">

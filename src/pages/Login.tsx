@@ -91,7 +91,6 @@ export function SetupPassword() {
           )}
         </div>
       </div>
-      <div className="login-r"><h2>Welcome to DNAsset</h2><p>This link works once and expires in 7 days.</p></div>
     </div>
   );
 }

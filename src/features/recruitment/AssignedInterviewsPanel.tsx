@@ -139,20 +139,38 @@ export function AssignedInterviewsPanel({ hideWhenEmpty = false }: { hideWhenEmp
       </Async>
 
       {viewItem && (
-        <Modal title={`Interview Details · ${viewItem.candidateId?.name || ''}`} wide onClose={() => setViewItem(null)}>
+        <Modal title={`Interview Details · ${viewItem.candidateId?.name || ''}`} onClose={() => setViewItem(null)}>
           <div className="stack">
             <KV
               rows={[
                 ['Candidate', `${viewItem.candidateId?.name || '—'} (${viewItem.candidateId?.email || '—'})`],
                 ['Position', viewItem.requisitionId?.title || '—'],
                 ['Experience', viewItem.candidateId?.experienceLabel || '—'],
-                ['Current Role', `${viewItem.candidateId?.currentDesignation || '—'}${viewItem.candidateId?.currentCompany ? ` at ${viewItem.candidateId.currentCompany}` : ''}`],
+                [
+                  'Current Role',
+                  `${String(viewItem.candidateId?.currentDesignation || '—').replace(/^[•·\s]+/, '')}${
+                    viewItem.candidateId?.currentCompany
+                      ? ` at ${String(viewItem.candidateId.currentCompany).replace(/^[•·\s]+/, '')}`
+                      : ''
+                  }`,
+                ],
                 ['Skills', viewItem.candidateId?.skills?.length ? viewItem.candidateId.skills.join(', ') : '—'],
-                ['Education', viewItem.candidateId?.education?.length ? viewItem.candidateId.education.join(' · ') : '—'],
+                [
+                  'Education',
+                  viewItem.candidateId?.education?.length ? (
+                    <div style={{ display: 'grid', gap: 4 }}>
+                      {viewItem.candidateId.education.map((ed: string, idx: number) => (
+                        <div key={idx}>{String(ed).replace(/^[•·\s]+/, '')}</div>
+                      ))}
+                    </div>
+                  ) : (
+                    '—'
+                  ),
+                ],
                 ['Schedule', `${viewItem.round} · ${viewItem.mode} · ${fdate(viewItem.date)} at ${viewItem.startTime} (${viewItem.durationMins || 45}m IST)`],
                 ['Meeting Link / Location', viewItem.mode === 'Online' ? (viewItem.meetingLink || '—') : (viewItem.location || '—')],
                 ['Instructions', viewItem.instructions || '—'],
-                ['Status', <Pill>{viewItem.status}</Pill>],
+                ['Status', <Pill key="st">{viewItem.status}</Pill>],
               ]}
             />
             <div className="dlg-actions">

@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMe } from '../hooks/auth';
 import { useAction, useDialog, useGet } from '../hooks/data';
 import { useStorage } from '../hooks/options';
-import { Async, Card, Confirm, FormModal, PageHead, Pill, Table, Tabs } from '../components/ui';
+import { Async, Card, ClampText, Confirm, FormModal, PageHead, Pill, Table, Tabs } from '../components/ui';
+import { AddFilterBar, matchesAmount, matchesDateRange, type FilterValue } from '../components/AddFilter';
 import { openFile, post, uploadFile } from '../services/api';
 import { fdate, inr } from '../services/format';
 
@@ -12,6 +14,8 @@ export function Expenses() {
   const me = useMe();
   const role = me.user.role;
   const [tab, setTab] = useState<Tab>(me.employee ? 'mine' : 'review');
+  const [search, setSearch] = useState('');
+  const [filterVal, setFilterVal] = useState<FilterValue>({});
   const mine = useGet<any>(tab === 'mine' ? '/expenses?mine=1' : null);
   const review = useGet<any>(tab === 'review' ? '/expenses' : null);
   const payable = useGet<any>(tab === 'payable' ? '/expenses?status=Approved' : null);
@@ -24,12 +28,46 @@ export function Expenses() {
   if (role !== 'employee') tabs.push(['review', role === 'hr' ? 'All claims' : 'Team claims']);
   if (role === 'hr') tabs.push(['payable', 'Approved, unpaid']);
   const cats = Object.keys(policy.data?.limitsPaise || {});
+  const filterExpenses = (items: any[]) => {
+    const term = search.trim().toLowerCase();
+    return (items || []).filter((r: any) => {
+      if (!matchesDateRange(r.date, filterVal)) return false;
+      if (filterVal.tags?.length && !filterVal.tags.includes(r.category)) return false;
+      if (filterVal.statuses?.length && !filterVal.statuses.includes(r.status)) return false;
+      if (!matchesAmount((r.amountPaise || 0) / 100, filterVal)) return false;
+      if (
+        term &&
+        !String(r.description || '').toLowerCase().includes(term) &&
+        !String(r.category || '').toLowerCase().includes(term) &&
+        !String(r.employeeId?.name || '').toLowerCase().includes(term)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  };
 
   const cols = (who: boolean) => [
-    ...(who ? [{ h: 'Employee', f: (r: any) => <>{r.employeeId?.name} <span className="muted sm">{r.employeeId?.code}</span></> }] : []),
+    ...(who
+      ? [
+          {
+            h: 'Employee',
+            f: (r: any) => (
+              <span className="nowrap">
+                {r.employeeId?._id ? (
+                  <Link to={`/employees/profiles/${r.employeeId._id}`}><b>{r.employeeId.name}</b></Link>
+                ) : (
+                  r.employeeId?.name
+                )}{' '}
+                <span className="muted sm">{r.employeeId?.code}</span>
+              </span>
+            ),
+          },
+        ]
+      : []),
     { h: 'Date', f: (r: any) => fdate(r.date) },
     { h: 'Category', k: 'category' },
-    { h: 'Description', f: (r: any) => <>{r.description}{r.warnings?.map((w: string) => <div key={w} className="sm warn-text">⚠ {w}</div>)}</> },
+    { h: 'Description', f: (r: any) => <><ClampText text={r.description} title="Expense description" />{r.warnings?.map((w: string) => <div key={w} className="sm warn-text">⚠ {w}</div>)}</> },
     { h: 'Amount', f: (r: any) => inr(r.amountPaise, true), num: true },
     { h: 'Receipt', f: (r: any) => (r.receiptFileId ? <button className="btn sm ghost" onClick={() => act(() => openFile(r.receiptFileId._id))}>{r.receiptFileId.filename}</button> : <span className="muted">None</span>) },
     { h: 'Status', f: (r: any) => <><Pill>{r.status}</Pill>{r.payment?.via && <div className="sm muted">{r.payment.via === 'payroll' ? 'Paid via payroll' : r.payment.via === 'settlement' ? 'Paid in settlement' : `Ref ${r.payment.ref}`}</div>}{r.decisionReason && <div className="sm muted">{r.decisionReason}</div>}</> },
@@ -55,9 +93,28 @@ export function Expenses() {
         actions={me.employee && <button className="btn primary" onClick={() => open({ kind: 'new' })}>Submit claim</button>}
       />
       {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
-      {tab === 'mine' && <Card title="My claims"><Async q={mine}>{(d) => <Table rows={d.items} cols={cols(false)} empty="No claims yet." />}</Async></Card>}
-      {tab === 'review' && <Card title="Claims"><Async q={review}>{(d) => <Table rows={d.items} cols={cols(true)} empty="No claims to review." />}</Async></Card>}
-      {tab === 'payable' && <Card title="Approved and awaiting payment"><Async q={payable}>{(d) => <Table rows={d.items.filter((x: any) => !x.payment?.via)} cols={cols(true)} empty="Nothing awaiting payment." />}</Async></Card>}
+      <AddFilterBar
+        search={{ value: search, onChange: setSearch, placeholder: 'Search description, category, or employee…', ariaLabel: 'Search expenses' }}
+        date={{ label: 'Claim date' }}
+        tag={{ label: 'Category', options: cats.map((c) => ({ value: c, label: c })), multi: true }}
+        status={{
+          label: 'Status',
+          multi: true,
+          options: [
+            { value: 'Submitted', label: 'Submitted' },
+            { value: 'Approved', label: 'Approved' },
+            { value: 'Rejected', label: 'Rejected' },
+            { value: 'Cancelled', label: 'Cancelled' },
+          ],
+        }}
+        amount={{ label: 'Amount', unit: '₹' }}
+        value={filterVal}
+        onApply={setFilterVal}
+        onClear={() => setFilterVal({})}
+      />
+      {tab === 'mine' && <Card title="My claims"><Async q={mine}>{(d) => <Table rows={filterExpenses(d.items)} cols={cols(false)} empty="No claims yet." />}</Async></Card>}
+      {tab === 'review' && <Card title="Claims"><Async q={review}>{(d) => <Table rows={filterExpenses(d.items)} cols={cols(true)} empty="No claims to review." />}</Async></Card>}
+      {tab === 'payable' && <Card title="Approved and awaiting payment"><Async q={payable}>{(d) => <Table rows={filterExpenses(d.items.filter((x: any) => !x.payment?.via))} cols={cols(true)} empty="Nothing awaiting payment." />}</Async></Card>}
       <Card title="Policy limits per claim">
         <Table rows={Object.entries(policy.data?.limitsPaise || {})} cols={[{ h: 'Category', f: (r: any) => r[0] }, { h: 'Limit', f: (r: any) => inr(r[1]), num: true }]} />
       </Card>

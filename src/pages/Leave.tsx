@@ -1,12 +1,118 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Async, Card, Confirm, FormModal, Modal, PageHead, Pill, Table, Tabs } from '../components/ui';
+import { Async, Card, ClampText, Confirm, FormModal, Modal, PageHead, Pill, Table, Tabs } from '../components/ui';
 import { Balances, LEAVE_TYPES } from '../features/leave/LeaveBalances';
 import { useMe } from '../hooks/auth';
 import { useAction, useDialog, useGet } from '../hooks/data';
+import { useSettings } from '../hooks/options';
 import { del, post } from '../services/api';
 import { fdate, fdt, fmonth, shiftMonth, thisMonth, todayIST } from '../services/format';
 
+
+function ApplyLeaveModal({
+  initialDate,
+  onClose,
+  onSubmit,
+}: {
+  initialDate?: string;
+  onClose: () => void;
+  onSubmit: (body: { type: string; from: string; to: string; halfDay: boolean; reason: string }) => Promise<void>;
+}) {
+  const [type, setType] = useState('CL');
+  const [mode, setMode] = useState<'one' | 'multi' | 'half'>('one');
+  const [date, setDate] = useState(initialDate || '');
+  const [from, setFrom] = useState(initialDate || '');
+  const [to, setTo] = useState(initialDate || '');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  return (
+    <Modal title="Apply for leave" onClose={onClose}>
+      <Balances compact />
+      <form
+        className="grid-form"
+        style={{ marginTop: 12 }}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setErr('');
+          const payload =
+            mode === 'multi'
+              ? { type, from, to, halfDay: false, reason }
+              : { type, from: date, to: date, halfDay: mode === 'half', reason };
+          setBusy(true);
+          try {
+            await onSubmit(payload);
+          } catch (ex: any) {
+            setErr(ex?.message || 'Could not submit leave request.');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <div className="fld">
+          <label htmlFor="lv-type">Leave type *</label>
+          <select id="lv-type" value={type} onChange={(e) => setType(e.target.value)} required>
+            {Object.entries(LEAVE_TYPES).map(([k, v]) => (
+              <option key={k} value={k}>{v}</option>
+            ))}
+          </select>
+        </div>
+        <div className="fld">
+          <label htmlFor="lv-mode">Leave duration *</label>
+          <select
+            id="lv-mode"
+            value={mode}
+            onChange={(e) => {
+              const next = e.target.value as 'one' | 'multi' | 'half';
+              setMode(next);
+              if (next === 'multi' && date && !from) {
+                setFrom(date);
+                setTo(date);
+              } else if (next !== 'multi' && from && !date) {
+                setDate(from);
+              }
+            }}
+          >
+            <option value="one">One day</option>
+            <option value="multi">Multiple days</option>
+            <option value="half">Half day</option>
+          </select>
+        </div>
+
+        {mode === 'multi' ? (
+          <>
+            <div className="fld">
+              <label htmlFor="lv-from">From *</label>
+              <input id="lv-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} required />
+            </div>
+            <div className="fld">
+              <label htmlFor="lv-to">To *</label>
+              <input id="lv-to" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} required />
+            </div>
+          </>
+        ) : (
+          <div className="fld full">
+            <label htmlFor="lv-date">Date *</label>
+            <input id="lv-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+            {mode === 'half' && <small>Counts as 0.5 working day on the selected date.</small>}
+          </div>
+        )}
+
+        <div className="fld full">
+          <label htmlFor="lv-reason">Reason <span className="req">*</span></label>
+          <textarea id="lv-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} required />
+        </div>
+
+        {err && <div className="form-err full" role="alert">{err}</div>}
+        <div className="dlg-actions full">
+          <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Submitting…' : 'Submit request'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
 
 function Calendar({
   canApply,
@@ -22,7 +128,11 @@ function Calendar({
   const today = todayIST();
   const [m, setM] = useState(thisMonth());
   const [selected, setSelected] = useState(today);
+  const year = m.slice(0, 4);
   const q = useGet<any>(`/leave/calendar?month=${m}`);
+  const yearHols = useGet<any>(`/holidays?year=${year}`);
+  const settings = useSettings();
+  const weekendDays: number[] = settings.data?.weekendDays ?? [0, 6];
   const first = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1));
   const days = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate();
   const lead = first.getUTCDay();
@@ -35,7 +145,7 @@ function Calendar({
 
   const activeDate = selected.startsWith(m) ? selected : (m === today.slice(0, 7) ? today : `${m}-01`);
   const activeWeekday = new Date(activeDate + 'T00:00:00Z').getUTCDay();
-  const isActiveWeekend = activeWeekday === 0 || activeWeekday === 6;
+  const isActiveWeekend = weekendDays.includes(activeWeekday);
   const activeLabel = new Date(activeDate + 'T00:00:00Z').toLocaleDateString('en-IN', {
     weekday: 'long',
     day: '2-digit',
@@ -65,7 +175,9 @@ function Calendar({
     >
       <Async q={q}>
         {(d) => {
-          const activeHoliday = d.holidays.find((h: any) => h.date === activeDate);
+          const monthHolidays: any[] = d.holidays || [];
+          const allYearHolidays: any[] = yearHols.data?.items || monthHolidays;
+          const activeHoliday = monthHolidays.find((h: any) => h.date === activeDate);
           const activeLeaves = d.leaves.filter((l: any) => l.from <= activeDate && l.to >= activeDate);
           return (
             <div className="cal-split">
@@ -81,9 +193,9 @@ function Calendar({
                     {Array.from({ length: days }).map((_, i) => {
                       const date = `${m}-${String(i + 1).padStart(2, '0')}`;
                       const wd = new Date(date + 'T00:00:00Z').getUTCDay();
-                      const hol = d.holidays.find((h: any) => h.date === date);
+                      const hol = monthHolidays.find((h: any) => h.date === date);
                       const ls = d.leaves.filter((l: any) => l.from <= date && l.to >= date);
-                      const isOff = wd === 0 || wd === 6 || !!hol;
+                      const isWeekend = weekendDays.includes(wd);
                       const isToday = date === today;
                       const isSelected = date === activeDate;
                       return (
@@ -92,16 +204,16 @@ function Calendar({
                           key={date}
                           onClick={() => setSelected(date)}
                           aria-pressed={isSelected}
-                          aria-label={`${fdate(date)}${hol ? `, Holiday: ${hol.name}` : ''}${ls.length ? `, ${ls.length} leave entries` : ''}`}
-                          className={`d ${isOff ? 'off' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}`}
+                          aria-label={`${fdate(date)}${hol ? `, Holiday: ${hol.name}` : isWeekend ? ', Weekend' : ', Working day'}${ls.length ? `, ${ls.length} leave entries` : ''}`}
+                          className={`d ${hol ? 'holiday' : isWeekend ? 'off' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}`}
                         >
                           <div className="cal-d-head">
                             <b>{i + 1}</b>
                             {isToday && <span className="cal-today-tag">Today</span>}
                           </div>
                           <div className="cal-chips">
-                            {hol && <span className="chip info" title={hol.name}>{hol.name}</span>}
-                            {ls.slice(0, 2).map((l: any) => (
+                            {hol && <span className="chip info" title={`Holiday: ${hol.name}`}>{hol.name}</span>}
+                            {ls.slice(0, hol ? 1 : 2).map((l: any) => (
                               <span
                                 key={l._id}
                                 className={`chip ${l.status === 'Approved' ? 'good' : 'warn'}`}
@@ -110,7 +222,7 @@ function Calendar({
                                 {l.employeeId?.name?.split(' ')[0]} {l.type}
                               </span>
                             ))}
-                            {ls.length > 2 && <span className="cal-more">+{ls.length - 2} more</span>}
+                            {ls.length > (hol ? 1 : 2) && <span className="cal-more">+{ls.length - (hol ? 1 : 2)} more</span>}
                           </div>
                         </button>
                       );
@@ -122,10 +234,11 @@ function Calendar({
                 </div>
 
                 <div className="cal-legend">
+                  <span className="cal-legend-work"><i /> Working day</span>
+                  <span><i className="chip info">Holiday</i> Scheduled holiday</span>
+                  <span className="cal-legend-off"><i /> Weekend / Off</span>
                   <span><i className="chip good">Approved</i> Approved leave</span>
                   <span><i className="chip warn">Pending</i> Pending leave</span>
-                  <span><i className="chip info">Holiday</i> Holiday</span>
-                  <span className="cal-legend-off"><i /> Weekend / Off</span>
                 </div>
               </div>
 
@@ -176,6 +289,36 @@ function Calendar({
                 ) : (
                   <p className="muted sm">No leave requests scheduled for this date.</p>
                 )}
+
+                <div className="cal-hol-section">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <b className="sm">Scheduled holidays ({year})</b>
+                    <span className="sm muted">{monthHolidays.length} in {fmonth(m)}</span>
+                  </div>
+                  {allYearHolidays.length > 0 ? (
+                    <div className="cal-hol-list">
+                      {allYearHolidays.map((h: any) => (
+                        <button
+                          key={h._id || h.date}
+                          type="button"
+                          className={`cal-hol-btn ${h.date === activeDate ? 'on' : ''}`}
+                          onClick={() => {
+                            setM(h.date.slice(0, 7));
+                            setSelected(h.date);
+                          }}
+                        >
+                          <span>
+                            <b>{h.name}</b>
+                            <span className="sm muted" style={{ marginLeft: 8 }}>{fdate(h.date)}</span>
+                          </span>
+                          <Pill kind="info">{h.date.startsWith(m) ? 'This month' : 'Holiday'}</Pill>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="muted sm" style={{ margin: 0 }}>No holidays scheduled for {year}.</p>
+                  )}
+                </div>
               </div>
             </div>
           );
@@ -207,23 +350,23 @@ export function Leave() {
   if (role !== 'employee') tabs.push(['team', role === 'hr' ? 'All requests' : 'Team requests']);
   tabs.push(['calendar', 'Calendar'], ['holidays', 'Holidays']);
   const cols = (showWho: boolean) => [
-    ...(showWho ? [{ h: 'Employee', f: (r: any) => <>{r.employeeId?.name} <span className="muted sm">{r.employeeId?.code}</span></> }] : []),
+    ...(showWho ? [{ h: 'Employee', f: (r: any) => <span className="nowrap">{r.employeeId?.name} <span className="muted sm">{r.employeeId?.code}</span></span> }] : []),
     { h: 'Type', f: (r: any) => <span className="nowrap">{r.type}</span> },
     { h: 'Dates', f: (r: any) => <span className="nowrap">{`${fdate(r.from)}${r.to !== r.from ? ' – ' + fdate(r.to) : ''}${r.halfDay ? ' (half)' : ''}`}</span> },
     { h: 'Working days', k: 'days', num: true },
-    { h: 'Reason', f: (r: any) => <>{r.reason}{r.overlappingPeers?.length > 0 && <div className="sm" style={{ color: 'var(--warn)' }}>⚠ Overlaps with {r.overlappingPeers.join(', ')}</div>}</> },
-    { h: 'Status', f: (r: any) => <><Pill>{r.status}</Pill>{r.decisionReason && <div className="sm muted">{r.decisionReason}</div>}</> },
+    { h: 'Reason', f: (r: any) => <><ClampText text={r.reason} title="Leave reason" />{r.overlappingPeers?.length > 0 && <div className="sm" style={{ color: 'var(--warn)' }}>⚠ Overlaps with {r.overlappingPeers.join(', ')}</div>}</> },
+    { h: 'Status', f: (r: any) => <Pill>{r.status}</Pill> },
     {
       h: '',
       f: (r: any) => {
         const own = String(r.employeeId?._id || r.employeeId) === me.employee?.id;
         return (
-          <>
-            {r.status === 'Pending' && !own && <><button className="btn sm" onClick={() => act(() => post(`/leave/${r._id}/approve`), 'Leave approved')}>Approve</button><button className="btn sm" onClick={() => open({ kind: 'reject', id: r._id })}>Reject</button></>}
+          <div className="inline" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+            {r.status === 'Pending' && !own && <><button className="btn sm" onClick={() => (role === 'hr' ? open({ kind: 'approve', r }) : act(() => post(`/leave/${r._id}/approve`), 'Leave approved'))}>Approve</button><button className="btn sm" onClick={() => open({ kind: 'reject', id: r._id })}>Reject</button></>}
             {r.status === 'Rejected' && !own && role === 'hr' && <button className="btn sm" onClick={() => open({ kind: 'reconsider', id: r._id })}>Reconsider</button>}
             {(r.status === 'Pending' || r.status === 'Approved') && (own || role === 'hr') && <button className="btn sm ghost" onClick={() => open({ kind: 'cancel', id: r._id })}>Cancel</button>}
             {r.history?.length > 0 && <button className="btn sm ghost" onClick={() => open({ kind: 'history', r })}>History</button>}
-          </>
+          </div>
         );
       },
     },
@@ -255,12 +398,16 @@ export function Leave() {
         </Card>
       )}
       {dlg?.kind === 'apply' && (
-        <FormModal title="Apply for leave" ok="Submit request" onClose={close}
-          initial={dlg.from ? { from: dlg.from, to: dlg.to || dlg.from } : undefined}
-          intro={<Balances />}
-          fields={[{ n: 'type', l: 'Leave type', t: 'select', o: Object.entries(LEAVE_TYPES) as [string, string][] }, { n: 'halfDay', l: 'Half day', t: 'checkbox', help: 'Half day (start and end on the same date)' }, { n: 'from', l: 'From', t: 'date', req: true }, { n: 'to', l: 'To', t: 'date', req: true }, { n: 'reason', l: 'Reason', t: 'textarea', req: true }]}
-          onSubmit={(v) => act(() => post('/leave', { ...v, halfDay: !!v.halfDay }), 'Leave request submitted')} />
+        <ApplyLeaveModal
+          initialDate={dlg.from}
+          onClose={close}
+          onSubmit={async (body) => {
+            await act(() => post('/leave', body), 'Leave request submitted');
+            close();
+          }}
+        />
       )}
+      {dlg?.kind === 'approve' && <Confirm title="Approve leave request?" message={`Approve ${dlg.r.employeeId?.name ? `${dlg.r.employeeId.name}'s ` : ''}${dlg.r.type} leave (${fdate(dlg.r.from)}${dlg.r.to !== dlg.r.from ? ' – ' + fdate(dlg.r.to) : ''})?`} ok="Approve" onClose={close} onConfirm={() => act(() => post(`/leave/${dlg.r._id}/approve`), 'Leave approved')} />}
       {dlg?.kind === 'reject' && <Confirm title="Reject leave" message="The reason is shown to the employee." ok="Reject" danger reason="required" onClose={close} onConfirm={(reason) => act(() => post(`/leave/${dlg.id}/reject`, { reason }), 'Leave rejected')} />}
       {dlg?.kind === 'reconsider' && <Confirm title="Reconsider leave request?" message="This moves the rejected leave request back to Pending Approval while preserving the rejection history." ok="Reconsider" reason="optional" onClose={close} onConfirm={(reason) => act(() => post(`/leave/${dlg.id}/reconsider`, { reason }), 'Leave reopened for review')} />}
       {dlg?.kind === 'history' && (

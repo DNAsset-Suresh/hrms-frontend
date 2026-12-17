@@ -232,11 +232,11 @@ export function PunchCard() {
         typeof d.durationSeconds === 'number'
           ? d.durationSeconds
           : Math.max(
-              0,
-              Math.floor(
-                ((d.serverNow ? new Date(d.serverNow).getTime() : q.dataUpdatedAt) - new Date(r.inAt).getTime()) / 1000,
-              ),
-            );
+            0,
+            Math.floor(
+              ((d.serverNow ? new Date(d.serverNow).getTime() : q.dataUpdatedAt) - new Date(r.inAt).getTime()) / 1000,
+            ),
+          );
       const clientDelta = Math.max(0, Math.floor((nowMs - q.dataUpdatedAt) / 1000));
       return serverBase + clientDelta;
     }

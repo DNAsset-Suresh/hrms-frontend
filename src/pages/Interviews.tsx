@@ -6,7 +6,7 @@ export function Interviews() {
     <>
       <PageHead
         title="Interviews"
-        desc="Review your assigned candidate interviews, view candidate details, and submit feedback to HR."
+
       />
       <AssignedInterviewsPanel />
     </>

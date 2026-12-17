@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useMe } from '../hooks/auth';
 import { useGet } from '../hooks/data';
 import { Async, Card, Empty, Kpi, Modal } from '../components/ui';
-import { fdate, fmonth, greetingName, inr, todayFormattedIST } from '../services/format';
+import { fdate, fmonth, inr, todayFormattedIST } from '../services/format';
 import { PunchCard } from '../features/attendance/PunchCard';
 import { AssignedInterviewsPanel } from '../features/recruitment/AssignedInterviewsPanel';
 import {
@@ -28,17 +28,14 @@ import {
 } from '../components/Icons';
 
 function useCountUp(target: number, duration = 560) {
-  const [val, setVal] = useState(target);
-  const doneRef = useRef(false);
+  const [val, setVal] = useState(0);
+  const fromRef = useRef(0);
 
   useEffect(() => {
-    if (doneRef.current) {
-      setVal(target);
-      return;
-    }
+    const startVal = fromRef.current;
     const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduced || target === 0) {
-      doneRef.current = true;
+    if (reduced || startVal === target) {
+      fromRef.current = target;
       setVal(target);
       return;
     }
@@ -47,11 +44,12 @@ function useCountUp(target: number, duration = 560) {
     const tick = (now: number) => {
       const p = Math.min(1, (now - start) / duration);
       const eased = 1 - Math.pow(1 - p, 3);
-      setVal(Math.round(target * eased));
+      const next = Math.round(startVal + (target - startVal) * eased);
+      setVal(next);
       if (p < 1) {
         raf = requestAnimationFrame(tick);
       } else {
-        doneRef.current = true;
+        fromRef.current = target;
         setVal(target);
       }
     };
@@ -60,6 +58,34 @@ function useCountUp(target: number, duration = 560) {
   }, [target, duration]);
 
   return val;
+}
+
+function AttendanceRing({ done, total }: { done: number; total: number }) {
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  const [shownPct, setShownPct] = useState(0);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setShownPct(pct));
+    return () => cancelAnimationFrame(id);
+  }, [pct]);
+  const r = 16;
+  const c = 2 * Math.PI * r;
+  const offset = c - (shownPct / 100) * c;
+  return (
+    <div className="att-ring-wrap" data-complete={pct >= 100 && total > 0 ? 'true' : 'false'} title={`${pct}% checked in today`}>
+      <svg className="att-ring-svg" viewBox="0 0 40 40" aria-hidden="true">
+        <circle className="att-ring-track" cx="20" cy="20" r={r} />
+        <circle
+          className="att-ring-fill"
+          cx="20"
+          cy="20"
+          r={r}
+          strokeDasharray={c}
+          strokeDashoffset={offset}
+        />
+      </svg>
+      <span className="att-ring-pct">{pct}%</span>
+    </div>
+  );
 }
 
 function AnimatedCount({ value, suffix = '' }: { value: number; suffix?: string }) {
@@ -79,6 +105,9 @@ type StatItem = {
   value: ReactNode;
   icon: ReactNode;
   to?: string;
+  tone?: 'gold' | 'good' | 'info' | 'warn';
+  warn?: boolean;
+  pulse?: boolean;
 };
 
 type Celebration = {
@@ -90,9 +119,9 @@ type Celebration = {
   years?: number;
 };
 
-function CelebrationRow({ item }: { item: Celebration }) {
+function CelebrationRow({ item, idx = 0 }: { item: Celebration; idx?: number }) {
   return (
-    <div className="celeb-row">
+    <div className="celeb-row" style={{ animationDelay: `${idx * 50}ms` }}>
       <div className="celeb-left">
         <span className="celeb-badge" aria-hidden="true">
           <span className="celeb-emoji">{item.kind === 'birthday' ? '🎂' : '🎉'}</span>
@@ -119,13 +148,6 @@ export function Dashboard() {
   }, []);
 
   const role = me.user.role;
-  const name = greetingName(me.employee?.name || me.user.displayName, role);
-  const subtitle =
-    role === 'hr'
-      ? ""
-      : role === 'manager'
-        ? "Here's what's happening with your team today."
-        : "Here's your day at a glance.";
 
   const quickActions =
     role === 'hr'
@@ -139,10 +161,10 @@ export function Dashboard() {
       ]
       : role === 'manager'
         ? [
-          { key: 'emp', label: 'Team Directory', desc: 'View your direct reports', to: '/employees', icon: <UsersIcon size={17} /> },
+          { key: 'emp', label: 'Team Directory', desc: 'View your direct reports', to: '/employees/profiles', icon: <UsersIcon size={17} /> },
           { key: 'att', label: 'Mark Attendance', desc: 'Check in or view team register', to: '/attendance', icon: <ClockIcon size={17} /> },
-          { key: 'leave', label: 'Apply Leave', desc: 'Request or approve time off', to: '/leave?apply=1', icon: <CalendarPlusIcon size={17} /> },
-          { key: 'app', label: 'Approvals Queue', desc: 'Review pending team requests', to: '/approvals', icon: <CheckCircle2Icon size={17} /> },
+          { key: 'leave', label: 'Apply Leave', desc: 'Request or review team leave', to: '/leave?apply=1', icon: <CalendarPlusIcon size={17} /> },
+          { key: 'rep', label: 'Team Reports', desc: 'Attendance, leave & work summary', to: '/team-reports', icon: <BarChart3Icon size={17} /> },
         ]
         : [
           { key: 'me', label: 'My Workspace', desc: 'Profile, bank & leave balances', to: '/me', icon: <UserCircleIcon size={17} /> },
@@ -153,21 +175,15 @@ export function Dashboard() {
 
   return (
     <div className="dash-wrap">
-      <section className="welcome-hero" aria-label="Welcome">
-        <div className="welcome-glow" aria-hidden="true" />
-        <div className="welcome-copy">
-          <span className="welcome-eyebrow">DNAsset People Platform</span>
-          <h1 className="welcome-title">
-            <span>Hello, {name}</span>
-            <span className="welcome-wave" aria-hidden="true">👋</span>
-          </h1>
-          <p className="welcome-sub">{subtitle}</p>
+      <div className="dash-top-row">
+        <div className="dash-top-title">
+          <h1>Dashboard</h1>
         </div>
         <div className="welcome-date" title="Current date in Asia/Kolkata (IST)">
           <CalendarDaysIcon size={15} />
           <span>{todayFormattedIST()}</span>
         </div>
-      </section>
+      </div>
 
       <Async q={q}>
         {(d) => {
@@ -178,6 +194,7 @@ export function Dashboard() {
               label: role === 'hr' ? 'Employees' : 'Direct Reports',
               value: <AnimatedCount value={d.headcount} />,
               icon: <UsersIcon size={18} />,
+              tone: 'gold',
               to: '/employees',
             });
           }
@@ -185,16 +202,19 @@ export function Dashboard() {
             key: 'attendance',
             label: 'Attendance Today',
             value: <AnimatedPair a={d.attendanceToday.punchedIn} b={d.attendanceToday.of} />,
-            icon: <ClockIcon size={18} />,
+            icon: <AttendanceRing done={d.attendanceToday.punchedIn} total={d.attendanceToday.of} />,
+            tone: 'good',
             to: '/attendance',
           });
-          if (role !== 'employee') {
+          if (role === 'hr') {
             stats.push({
               key: 'approvals',
               label: 'Pending Approvals',
               value: <AnimatedCount value={d.pendingApprovals} />,
               icon: <CheckCircle2Icon size={18} />,
+              tone: 'warn',
               to: '/approvals',
+              pulse: d.pendingApprovals > 0,
             });
           }
           stats.push({
@@ -202,6 +222,7 @@ export function Dashboard() {
             label: 'On Leave Today',
             value: <AnimatedCount value={d.onLeaveToday.length} />,
             icon: <CalendarIcon size={18} />,
+            tone: 'info',
             to: '/leave',
           });
           if (d.openPositions !== undefined) {
@@ -210,6 +231,7 @@ export function Dashboard() {
               label: 'Open Positions',
               value: <AnimatedCount value={d.openPositions} />,
               icon: <BriefcaseIcon size={18} />,
+              tone: 'gold',
               to: '/recruitment',
             });
           }
@@ -219,6 +241,7 @@ export function Dashboard() {
               label: 'Joiners / Exits',
               value: <AnimatedPair a={d.joinersThisMonth} b={d.exitsThisMonth} sep=" / " />,
               icon: <TrendingUpIcon size={18} />,
+              tone: 'good',
               to: role === 'hr' ? '/analytics' : undefined,
             });
           }
@@ -228,7 +251,10 @@ export function Dashboard() {
               label: 'Notice Period',
               value: <AnimatedCount value={d.noticePeriod.length} />,
               icon: <LogOutIcon size={18} />,
+              tone: 'warn',
               to: '/offboarding',
+              warn: d.noticePeriod.length > 0,
+              pulse: d.noticePeriod.length > 0,
             });
           }
           if (d.mandatoryTraining !== undefined) {
@@ -237,6 +263,7 @@ export function Dashboard() {
               label: 'Mandatory Training',
               value: <AnimatedCount value={d.mandatoryTraining.pct} suffix="%" />,
               icon: <GraduationCapIcon size={18} />,
+              tone: 'info',
               to: '/learning',
             });
           }
@@ -265,23 +292,30 @@ export function Dashboard() {
                 {stats.map((s, idx) => {
                   const inner = (
                     <>
+                      <div className="stat-geo" aria-hidden="true">
+                        <span /><span /><span />
+                      </div>
                       <div className="stat-top">
-                        <span className="stat-icon">{s.icon}</span>
+                        {s.key === 'attendance' ? s.icon : <span className={`stat-icon tone-${s.tone || 'gold'}`}>{s.icon}</span>}
                         {s.to && <ArrowUpRightIcon size={16} className="stat-arrow" />}
                       </div>
                       <div className="stat-body">
-                        <span className="stat-label">{s.label}</span>
+                        <span className="stat-label">
+                          <span>{s.label}</span>
+                          {s.pulse && <span className="warn-pulse" aria-hidden="true" />}
+                        </span>
                         <span className="stat-value">{s.value}</span>
                       </div>
                     </>
                   );
-                  const style = { animationDelay: `${idx * 45}ms` };
+                  const cls = `stat-card tone-${s.tone || 'gold'}${s.to ? ' is-interactive' : ''}${s.warn ? ' is-warning' : ''}`;
+                  const style = { animationDelay: `${idx * 50}ms` };
                   return s.to ? (
-                    <Link key={s.key} className="stat-card" to={s.to} style={style}>
+                    <Link key={s.key} className={cls} to={s.to} style={style}>
                       {inner}
                     </Link>
                   ) : (
-                    <div key={s.key} className="stat-card" style={style}>
+                    <div key={s.key} className={cls} style={style}>
                       {inner}
                     </div>
                   );
@@ -309,8 +343,8 @@ export function Dashboard() {
                       <Empty>No birthdays or work anniversaries in the next 30 days.</Empty>
                     ) : (
                       <div className="celeb-list">
-                        {celebrations.slice(0, 5).map((item) => (
-                          <CelebrationRow key={item.key} item={item} />
+                        {celebrations.slice(0, 5).map((item, idx) => (
+                          <CelebrationRow key={item.key} item={item} idx={idx} />
                         ))}
                       </div>
                     )}
@@ -438,8 +472,8 @@ export function Dashboard() {
                     <Empty>No birthdays or work anniversaries in the next 30 days.</Empty>
                   ) : (
                     <div className="celeb-list">
-                      {celebrations.map((item) => (
-                        <CelebrationRow key={item.key} item={item} />
+                      {celebrations.map((item, idx) => (
+                        <CelebrationRow key={item.key} item={item} idx={idx} />
                       ))}
                     </div>
                   )}

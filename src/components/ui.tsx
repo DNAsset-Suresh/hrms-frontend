@@ -148,6 +148,34 @@ export function HBars({ data, fmt = (v: number) => String(v) }: { data: [string,
   );
 }
 
+export function ClampText({ text, title = 'Full details', sub = false }: { text?: string | null; title?: string; sub?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const val = String(text || '').trim();
+  if (!val) return <span className="muted">—</span>;
+  const isLong = val.length > 85 || val.includes('\n');
+  if (!isLong) return <span className={sub ? 'sm muted' : undefined}>{val}</span>;
+  return (
+    <>
+      <button
+        type="button"
+        className={`clamp-btn ${sub ? 'sm muted' : ''}`}
+        title="Click to read full text"
+        onClick={() => setOpen(true)}
+      >
+        <span className="clamp-2">{val}</span>
+      </button>
+      {open && (
+        <Modal title={title} onClose={() => setOpen(false)}>
+          <div className="clamp-full">{val}</div>
+          <div className="dlg-actions">
+            <button type="button" className="btn primary sm" onClick={() => setOpen(false)}>Close</button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 // ---------------- Tabs ----------------
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, string][]; value: T; onChange: (t: T) => void }) {
   return (
@@ -207,6 +235,8 @@ export const useToast = () => useContext(ToastCtx);
 // ---------------- Modal with focus management ----------------
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const titleId = useId();
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -214,7 +244,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
     const first = el.querySelector<HTMLElement>('input:not([type=hidden]),select,textarea,button:not(.dlg-x)');
     (first || el).focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
       if (e.key === 'Tab') {
         const f = Array.from(el.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])'));
         if (!f.length) return;
@@ -227,7 +257,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
       document.removeEventListener('keydown', onKey);
       prev?.focus?.();
     };
-  }, [onClose]);
+  }, []);
   return (
     <div className="modal" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`dialog ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref} tabIndex={-1}>
@@ -259,6 +289,7 @@ export type Field = {
   disabled?: boolean;
   uppercaseAlnum?: boolean;
   maxLength?: number;
+  rows?: number;
 };
 export function FormFields({ fields, values, set }: { fields: Field[]; values: Record<string, any>; set: (n: string, v: any) => void }) {
   return (
@@ -272,7 +303,7 @@ export function FormFields({ fields, values, set }: { fields: Field[]; values: R
             {(f.o || []).map((o) => { const [ov, ol] = Array.isArray(o) ? o : [o, o]; return <option key={ov} value={ov}>{ol}</option>; })}
           </select>
         );
-        else if (f.t === 'textarea') input = <textarea id={id} rows={4} value={v} required={f.req} placeholder={f.ph} onChange={(e) => set(f.n, e.target.value)} />;
+        else if (f.t === 'textarea') input = <textarea id={id} rows={f.rows ?? 4} value={v} required={f.req} placeholder={f.ph} onChange={(e) => set(f.n, e.target.value)} />;
         else if (f.t === 'checkbox') input = <label className="chk"><input type="checkbox" id={id} checked={!!v} onChange={(e) => set(f.n, e.target.checked)} /> {f.help}</label>;
         else if (f.t === 'static') input = <div>{f.html}</div>;
         else if (f.t === 'file') input = <input id={id} type="file" accept={f.accept} disabled={f.disabled} onChange={(e) => set(f.n, e.target.files?.[0] || null)} />;

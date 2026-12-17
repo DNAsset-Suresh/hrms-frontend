@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useAction, useDialog, useGet } from '../hooks/data';
+import { useMe } from '../hooks/auth';
 import { useEmployeeOptions, useSettings, useStorage } from '../hooks/options';
 import { Async, Card, Confirm, FormModal, Modal, PageHead, Pill, Table, Tabs, Empty } from '../components/ui';
 import { download, get, openFile, patch, post, postFormData, saveBlob, uploadFile } from '../services/api';
@@ -8,6 +9,7 @@ import { ApiError } from '../services/api';
 import { SetupLinkNotice } from '../features/accounts/SetupLinkNotice';
 import { ResumeUploadTab } from '../features/recruitment/ResumeUploadTab';
 import { InterviewsTab } from '../features/recruitment/InterviewsTab';
+import { CoolingSettingsPanel } from '../features/recruitment/CoolingSettingsPanel';
 
 async function openCandidateResume(c: { resumeFileId?: string; resumeDraftId?: string }) {
   if (c.resumeFileId) {
@@ -138,7 +140,7 @@ function Requisitions({ onSelectReq }: { onSelectReq?: (reqId: string) => void }
                   <>
                     <b>{r.title}</b>
                     <div className="sm muted">
-                      {r.dept} {r.location ? `· ${r.location}` : ''} {r.band ? `· Band ${r.band}` : ''}
+                      {r.dept} {r.location ? `· ${r.location}` : ''}
                     </div>
                   </>
                 ),
@@ -221,7 +223,6 @@ function Requisitions({ onSelectReq }: { onSelectReq?: (reqId: string) => void }
             { n: 'title', l: 'Job title', req: true, ph: 'e.g. Senior Frontend Engineer' },
             { n: 'dept', l: 'Department', t: 'select', o: settings.data?.departments || ['Engineering', 'Product', 'HR', 'Finance', 'Sales'] },
             { n: 'location', l: 'Location', ph: 'e.g. Chennai / Remote' },
-            { n: 'band', l: 'Band / Level', ph: 'e.g. L4, IC3' },
             { n: 'openings', l: 'Openings to fill', t: 'number', min: 1, req: true },
             { n: 'hiringManagerId', l: 'Hiring manager', t: 'select', o: emps.opts('None selected') },
           ]}
@@ -246,14 +247,12 @@ function Requisitions({ onSelectReq }: { onSelectReq?: (reqId: string) => void }
           initial={{
             title: dlg.r.title,
             location: dlg.r.location,
-            band: dlg.r.band,
             openings: dlg.r.openings,
             status: dlg.r.status,
           }}
           fields={[
             { n: 'title', l: 'Job title', req: true },
             { n: 'location', l: 'Location' },
-            { n: 'band', l: 'Band / Level' },
             { n: 'openings', l: 'Openings', t: 'number', min: dlg.r.filled || 1, req: true },
             { n: 'status', l: 'Status', t: 'select', o: ['Open', 'On hold', 'Closed'] },
           ]}
@@ -281,8 +280,10 @@ function Pipeline({
   initialReqId?: string;
   onGoToReqs?: () => void;
 }) {
+  const me = useMe();
   const reqs = useGet<any>('/talent/requisitions');
   const offersQuery = useGet<any>('/talent/offers');
+  const coolingPolicyQ = useGet<any>('/talent/cooling-settings');
   const [rid, setRid] = useState(initialReqId);
   const q = useGet<any>(`/talent/candidates${rid ? `?requisitionId=${rid}` : ''}`);
   const settings = useSettings();
@@ -293,11 +294,16 @@ function Pipeline({
   const [hired, setHired] = useState<any>(null);
   const [busyCandidateId, setBusyCandidateId] = useState<string | null>(null);
 
+  const canRemoveCooling =
+    me?.user?.role === 'hr' &&
+    (me.user.isSuperAdmin || !me.user.modulePermissions || Boolean(me.user.modulePermissions.recruitment?.approve));
+
   // Search & Filter state
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [ratingFilter, setRatingFilter] = useState('');
+  const [coolingFilter, setCoolingFilter] = useState('');
 
   const openReqs = (reqs.data?.items || []).filter((r: any) => r.status === 'Open');
   const allCandidates: any[] = q.data?.items || [];
@@ -340,10 +346,15 @@ function Pipeline({
       const minR = Number(ratingFilter);
       list = list.filter((c: any) => (c.rating || 0) >= minR);
     }
+    if (coolingFilter === 'active') {
+      list = list.filter((c: any) => c.coolingStatus === 'active' || (c.coolingPeriodUntil && new Date(c.coolingPeriodUntil) > new Date()));
+    } else if (coolingFilter === 'eligible_again') {
+      list = list.filter((c: any) => c.coolingStatus === 'expired' || c.coolingStatus === 'removed');
+    }
     return list;
-  }, [allCandidates, search, stageFilter, sourceFilter, ratingFilter]);
+  }, [allCandidates, search, stageFilter, sourceFilter, ratingFilter, coolingFilter]);
 
-  const hasActiveFilters = Boolean(search || rid || stageFilter || sourceFilter || ratingFilter);
+  const hasActiveFilters = Boolean(search || rid || stageFilter || sourceFilter || ratingFilter || coolingFilter);
 
   const clearAllFilters = () => {
     setSearch('');
@@ -351,6 +362,7 @@ function Pipeline({
     setStageFilter('');
     setSourceFilter('');
     setRatingFilter('');
+    setCoolingFilter('');
   };
 
   // Stage change handler with loading protection
@@ -367,6 +379,10 @@ function Pipeline({
         () => post(`/talent/candidates/${candidateId}/stage`, { stage: newStage }),
         `${candidateName} moved to ${newStage}`
       );
+    } catch (e: any) {
+      if (e instanceof ApiError && e.details?.cooling) {
+        open({ kind: 'coolingBlocked', cooling: e.details.cooling, candidateName });
+      }
     } finally {
       setBusyCandidateId(null);
     }
@@ -469,6 +485,16 @@ function Pipeline({
             <option value="3">3★ & above</option>
             <option value="4">4★ & above</option>
             <option value="5">5★ only</option>
+          </select>
+
+          <select
+            value={coolingFilter}
+            onChange={(e) => setCoolingFilter(e.target.value)}
+            aria-label="Filter by cooling period status"
+          >
+            <option value="">All cooling states</option>
+            <option value="active">Cooling-off Active</option>
+            <option value="eligible_again">Eligible Again</option>
           </select>
 
           {hasActiveFilters && (
@@ -591,23 +617,27 @@ function Pipeline({
                                 {c.phone && <span className="muted">· {c.phone}</span>}
                               </div>
 
-                              {c.source && (
+                              {(c.source || c.coolingStatus === 'active' || c.coolingStatus === 'expired' || c.coolingStatus === 'removed') && (
                                 <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', fontSize: '0.8rem', marginTop: 2, gap: 6, flexWrap: 'wrap' }}>
-                                  <span className="pill info sm" style={{ fontSize: '0.72rem', padding: '1px 6px' }}>
-                                    {c.source}
-                                  </span>
-                                  {c.coolingPeriodUntil && new Date(c.coolingPeriodUntil) > new Date() && (
-                                    <span className="pill warn sm" style={{ fontSize: '0.72rem', padding: '1px 6px' }} title={c.coolingReason || '3-month cooling period'}>
-                                      Cooling until {fdate(c.coolingPeriodUntil)}
+                                  {c.source && (
+                                    <span className="pill info sm" style={{ fontSize: '0.72rem', padding: '1px 6px' }}>
+                                      {c.source}
                                     </span>
                                   )}
-                                </div>
-                              )}
-                              {!c.source && c.coolingPeriodUntil && new Date(c.coolingPeriodUntil) > new Date() && (
-                                <div style={{ marginTop: 2 }}>
-                                  <span className="pill warn sm" style={{ fontSize: '0.72rem', padding: '1px 6px' }} title={c.coolingReason || '3-month cooling period'}>
-                                    Cooling until {fdate(c.coolingPeriodUntil)}
-                                  </span>
+                                  {c.coolingStatus === 'active' && (
+                                    <span
+                                      className="pill warn sm"
+                                      style={{ fontSize: '0.72rem', padding: '1px 6px' }}
+                                      title={c.coolingReason || 'Candidate cooling-off active'}
+                                    >
+                                      Cooling-off Active · {c.remainingCoolingDays ?? 0}d left
+                                    </span>
+                                  )}
+                                  {(c.coolingStatus === 'expired' || c.coolingStatus === 'removed') && (
+                                    <span className="pill good sm" style={{ fontSize: '0.72rem', padding: '1px 6px' }}>
+                                      Eligible Again
+                                    </span>
+                                  )}
                                 </div>
                               )}
 
@@ -645,14 +675,25 @@ function Pipeline({
                                 >
                                   {offer ? (
                                     <>
-                                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                                         <span>Offer: <Pill>{offer.status}</Pill></span>
-                                        <button
-                                          className="link sm"
-                                          onClick={() => open({ kind: 'viewOffer', id: offer._id })}
-                                        >
-                                          Edit letter
-                                        </button>
+                                        <div className="inline" style={{ gap: 6 }}>
+                                          <button
+                                            className="link sm"
+                                            onClick={() => open({ kind: 'viewOffer', id: offer._id })}
+                                          >
+                                            {offer.status === 'Draft' ? 'Edit letter' : 'View'}
+                                          </button>
+                                          {(offer.status === 'Withdrawn' || offer.status === 'Declined') && (
+                                            <button
+                                              className="btn sm"
+                                              style={{ fontSize: '0.72rem', padding: '2px 6px' }}
+                                              onClick={() => open({ kind: 'draftOffer', c })}
+                                            >
+                                              + New offer
+                                            </button>
+                                          )}
+                                        </div>
                                       </div>
                                       {isOfferAccepted && (
                                         <div style={{ color: 'var(--good, #10b981)', fontWeight: 600 }}>
@@ -682,7 +723,7 @@ function Pipeline({
                                     className="link sm"
                                     onClick={() => act(() => openCandidateResume(c))}
                                   >
-                                    📄 View Résumé
+                                    📄 View Resume
                                   </button>
                                 </div>
                               )}
@@ -706,7 +747,7 @@ function Pipeline({
                                     style={{ flex: 1, minWidth: 80, fontSize: '0.8rem' }}
                                     title={isOfferAccepted ? 'Finalize hiring' : 'Needs an accepted offer first'}
                                     onClick={() => {
-                                      if (!offer) {
+                                      if (!offer || offer.status === 'Withdrawn' || offer.status === 'Declined') {
                                         open({ kind: 'draftOffer', c });
                                       } else if (!isOfferAccepted) {
                                         open({ kind: 'viewOffer', id: offer._id });
@@ -715,7 +756,11 @@ function Pipeline({
                                       }
                                     }}
                                   >
-                                    {isOfferAccepted ? 'Hire ✓' : offer ? 'Review offer' : 'Draft offer'}
+                                    {isOfferAccepted
+                                      ? 'Hire ✓'
+                                      : !offer || offer.status === 'Withdrawn' || offer.status === 'Declined'
+                                        ? 'Draft new offer'
+                                        : 'Review offer'}
                                   </button>
                                 )}
 
@@ -838,20 +883,33 @@ function Pipeline({
                 resumeDraftId = item._id;
               }
             }
-            await act(
-              () =>
-                post('/talent/candidates', {
-                  requisitionId: v.requisitionId,
-                  name: v.name,
-                  email: v.email,
-                  phone: v.phone || undefined,
-                  source: v.source,
-                  notes: v.notes,
-                  resumeFileId,
-                  resumeDraftId,
-                }),
-              'Candidate added to pipeline'
-            );
+            try {
+              await act(
+                () =>
+                  post('/talent/candidates', {
+                    requisitionId: v.requisitionId,
+                    name: v.name,
+                    email: v.email,
+                    phone: v.phone || undefined,
+                    source: v.source,
+                    notes: v.notes,
+                    resumeFileId,
+                    resumeDraftId,
+                  }),
+                'Candidate added to pipeline'
+              );
+            } catch (err: any) {
+              if (err instanceof ApiError && err.details?.cooling) {
+                const info = err.details.cooling;
+                const prev = info.requisitionCode ? `${info.requisitionCode} (${info.requisitionTitle})` : info.requisitionTitle || 'Previous role';
+                const rej = info.rejectedAt ? fdate(info.rejectedAt) : '—';
+                const elig = info.eligibleDate ? fdate(info.eligibleDate) : '—';
+                throw new Error(
+                  `Cooling-off Active (${info.remainingDays} day(s) remaining) — Previous application: ${prev}, rejected on ${rej}, eligible on ${elig}.\nCandidate message: "${info.candidateMessage}"`
+                );
+              }
+              throw err;
+            }
           }}
         />
       )}
@@ -931,13 +989,88 @@ function Pipeline({
               </div>
             )}
 
-            {dlg.c.coolingPeriodUntil && new Date(dlg.c.coolingPeriodUntil) > new Date() && (
-              <div className="alert warn">
-                <b>3-Month Cooling Period Active</b>
-                <span>
-                  Rejected after interview — re-application is restricted until <b>{fdate(dlg.c.coolingPeriodUntil)}</b>.
-                </span>
+            {dlg.c.coolingStatus === 'active' && (
+              <div className="alert warn" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', width: '100%' }}>
+                  <div>
+                    <b>Cooling-off Active</b>{' '}
+                    <span className="pill warn sm" style={{ marginLeft: 6 }}>
+                      {dlg.c.remainingCoolingDays ?? 0} day{dlg.c.remainingCoolingDays === 1 ? '' : 's'} remaining
+                    </span>
+                  </div>
+                  {canRemoveCooling && (
+                    <button
+                      className="btn sm ghost"
+                      onClick={() => {
+                        const c = dlg.c;
+                        close();
+                        open({ kind: 'removeCooling', c });
+                      }}
+                    >
+                      Remove Cooling-off
+                    </button>
+                  )}
+                </div>
+                <div className="sm" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, width: '100%' }}>
+                  <div><span className="muted">Rejected on:</span> <b>{dlg.c.rejectedAt ? fdate(dlg.c.rejectedAt) : '—'}</b></div>
+                  <div><span className="muted">Cooling duration:</span> <b>{dlg.c.coolingDurationDays || 90} days</b></div>
+                  <div><span className="muted">Eligible again on:</span> <b>{dlg.c.coolingPeriodUntil ? fdate(dlg.c.coolingPeriodUntil) : '—'}</b></div>
+                </div>
+                {dlg.c.rejectionReason && (
+                  <div className="sm"><span className="muted">Rejection reason:</span> {dlg.c.rejectionReason}</div>
+                )}
               </div>
+            )}
+
+            {(dlg.c.coolingStatus === 'expired' || dlg.c.coolingStatus === 'removed') && (
+              <div className="alert good" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div>
+                  <b>Eligible Again</b>{' '}
+                  <span className="sm">
+                    {dlg.c.coolingStatus === 'removed'
+                      ? `— Cooling-off manually removed on ${dlg.c.coolingRemovedAt ? fdate(dlg.c.coolingRemovedAt) : '—'}${dlg.c.coolingRemovalReason ? ` (${dlg.c.coolingRemovalReason})` : ''}.`
+                      : `— Previous cooling period ended on ${dlg.c.coolingPeriodUntil ? fdate(dlg.c.coolingPeriodUntil) : '—'}.`}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {Array.isArray(dlg.c.coolingHistory) && dlg.c.coolingHistory.length > 0 && (
+              <details>
+                <summary className="sm" style={{ cursor: 'pointer', fontWeight: 600 }}>
+                  Cooling-off history ({dlg.c.coolingHistory.length})
+                </summary>
+                <div className="stack" style={{ gap: 8, marginTop: 8 }}>
+                  {[...dlg.c.coolingHistory].reverse().map((h: any, idx: number) => (
+                    <div
+                      key={idx}
+                      style={{
+                        border: '1px solid var(--line)',
+                        borderRadius: 6,
+                        padding: '8px 10px',
+                        background: 'var(--sunk)',
+                        fontSize: '0.84rem',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <b>{h.requisitionCode ? `${h.requisitionCode} · ${h.requisitionTitle}` : h.requisitionTitle || 'Application'}</b>
+                        <Pill kind={h.status === 'active' ? 'warn' : 'good'}>
+                          {h.status === 'active' ? 'Active' : h.status === 'removed' ? 'Removed' : 'Expired'}
+                        </Pill>
+                      </div>
+                      <div className="sm muted" style={{ marginTop: 4 }}>
+                        Rejected: {h.rejectedAt ? fdate(h.rejectedAt) : '—'} · Duration: {h.durationDays} days · Eligible: {h.coolingUntil ? fdate(h.coolingUntil) : '—'}
+                      </div>
+                      {h.reason && <div className="sm" style={{ marginTop: 2 }}>Reason: {h.reason}</div>}
+                      {h.status === 'removed' && (
+                        <div className="sm muted" style={{ marginTop: 2 }}>
+                          Removed {h.removedAt ? `on ${fdate(h.removedAt)}` : ''} {h.removedByName ? `by ${h.removedByName}` : ''}: {h.removalReason}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </details>
             )}
 
             <div>
@@ -1078,31 +1211,85 @@ function Pipeline({
           intro={
             <div className="alert bad" style={{ marginBottom: 12 }}>
               Are you sure you want to move <b>{dlg.c.name}</b> to the <b>Rejected</b> stage?
-              {(dlg.c.stage === 'Interview' || dlg.c.stage === 'Offer')
-                ? ' Rejecting after attending an interview will automatically trigger a 3-month cooling period.'
-                : ' You can document the decision reason below, which will be preserved in the candidate record.'}
+              {coolingPolicyQ.data?.enabled !== false
+                ? ` Confirming rejection will start a ${coolingPolicyQ.data?.durationDays || 90}-day cooling-off period (${coolingPolicyQ.data?.scope === 'same_position' ? 'same job position only' : 'all job openings'}).`
+                : ' Cooling period enforcement is currently disabled in Recruitment Settings.'}
             </div>
           }
           fields={[
             {
               n: 'reason',
-              l: 'Rejection reason / Feedback (saved in notes)',
+              l: 'Rejection reason / Feedback',
               t: 'textarea',
+              req: true,
               ph: 'e.g. Experience did not match role requirements; insufficient system design depth…',
             },
           ]}
           onSubmit={async (v) => {
             const currentNotes = dlg.c.notes ? `${dlg.c.notes}\n\n` : '';
-            const rejectionNote = v.reason ? `${currentNotes}[Rejected on ${fdate(todayIST())}]: ${v.reason}` : undefined;
-            if (rejectionNote) {
-              await patch(`/talent/candidates/${dlg.c._id}`, { notes: rejectionNote });
-            }
+            const rejectionNote = `${currentNotes}[Rejected on ${fdate(todayIST())}]: ${v.reason}`;
+            await patch(`/talent/candidates/${dlg.c._id}`, { notes: rejectionNote });
             await act(
-              () => post(`/talent/candidates/${dlg.c._id}/stage`, { stage: 'Rejected' }),
+              () => post(`/talent/candidates/${dlg.c._id}/stage`, { stage: 'Rejected', reason: v.reason }),
               `${dlg.c.name} moved to Rejected`
             );
           }}
         />
+      )}
+
+      {/* Confirmation: Remove Cooling-off Restriction */}
+      {dlg?.kind === 'removeCooling' && (
+        <FormModal
+          title={`Remove Cooling-off: ${dlg.c.name}`}
+          ok="Remove Cooling-off"
+          onClose={close}
+          initial={{ reason: '' }}
+          intro={
+            <div className="alert warn" style={{ marginBottom: 12 }}>
+              <b>{dlg.c.name}</b> currently has an active cooling-off restriction until{' '}
+              <b>{dlg.c.coolingPeriodUntil ? fdate(dlg.c.coolingPeriodUntil) : '—'}</b> ({dlg.c.remainingCoolingDays ?? 0} days remaining).
+              Please confirm and record a reason before removing this restriction. This action is recorded in the audit log.
+            </div>
+          }
+          fields={[
+            {
+              n: 'reason',
+              l: 'Reason for removing cooling-off restriction',
+              t: 'textarea',
+              req: true,
+              ph: 'e.g. Approved exception for a specialized opening / updated portfolio review…',
+            },
+          ]}
+          onSubmit={async (v) => {
+            await act(
+              () => post(`/talent/candidates/${dlg.c._id}/cooling/remove`, { reason: v.reason }),
+              `Cooling-off removed for ${dlg.c.name}`
+            );
+          }}
+        />
+      )}
+
+      {/* Alert Modal: Cooling Block Details on Stage Reconsider */}
+      {dlg?.kind === 'coolingBlocked' && (
+        <Modal title="Cooling-off Period Active" onClose={close}>
+          <div className="stack" style={{ gap: 12 }}>
+            <div className="alert bad">
+              <b>{dlg.candidateName}</b> is currently within a cooling-off restriction and cannot re-enter the pipeline.
+            </div>
+            <div className="sm" style={{ display: 'grid', gap: 6, padding: 12, borderRadius: 8, background: 'var(--sunk)', border: '1px solid var(--line)' }}>
+              <div><span className="muted">Previous application:</span> <b>{dlg.cooling.requisitionCode ? `${dlg.cooling.requisitionCode} · ${dlg.cooling.requisitionTitle}` : dlg.cooling.requisitionTitle || '—'}</b></div>
+              <div><span className="muted">Rejection date:</span> <b>{dlg.cooling.rejectedAt ? fdate(dlg.cooling.rejectedAt) : '—'}</b></div>
+              <div><span className="muted">Eligible reapplication date:</span> <b>{dlg.cooling.eligibleDate ? fdate(dlg.cooling.eligibleDate) : '—'}</b> ({dlg.cooling.remainingDays} day{dlg.cooling.remainingDays === 1 ? '' : 's'} remaining)</div>
+            </div>
+            <div className="sm" style={{ padding: 10, borderRadius: 6, border: '1px solid var(--line)', background: 'var(--panel)' }}>
+              <div className="muted" style={{ marginBottom: 4 }}>Candidate notification message:</div>
+              <div>{dlg.cooling.candidateMessage}</div>
+            </div>
+            <div className="dlg-actions">
+              <button className="btn primary" onClick={close}>Close</button>
+            </div>
+          </div>
+        </Modal>
       )}
 
       {/* Modal: Hire Candidate */}
@@ -1250,6 +1437,8 @@ function OfferEditor({ id, onClose }: { id: string; onClose: () => void }) {
   const [emailConfirm, setEmailConfirm] = useState(false);
   const [recipientEmail, setRecipientEmail] = useState('');
   const [updateCandidateEmail, setUpdateCandidateEmail] = useState(true);
+  const [editingJoining, setEditingJoining] = useState(false);
+  const [newJoiningDate, setNewJoiningDate] = useState('');
 
   if (!o) return <Modal title="Offer" onClose={onClose}><p>Loading offer details…</p></Modal>;
   const latest = o.versions[o.versions.length - 1];
@@ -1278,7 +1467,65 @@ function OfferEditor({ id, onClose }: { id: string; onClose: () => void }) {
           <span className="muted sm">
             {o.designation} · {o.dept} · joins {fdate(o.joiningDate)} · {inr(o.ctcPaise)} CTC · version {latest.n} ({latest.source})
           </span>
+          {(o.status === 'Draft' || o.status === 'Sent') && !editingJoining && (
+            <button
+              type="button"
+              className="btn sm ghost"
+              onClick={() => {
+                setNewJoiningDate(o.joiningDate || todayIST());
+                setEditingJoining(true);
+              }}
+            >
+              Edit joining date
+            </button>
+          )}
         </div>
+
+        {editingJoining && (
+          <div
+            className="inline"
+            style={{
+              gap: 8,
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              padding: '8px 12px',
+              borderRadius: 8,
+              border: '1px solid var(--line)',
+              background: 'var(--sunk)',
+            }}
+          >
+            <label htmlFor="edit-offer-joining" className="sm" style={{ fontWeight: 600 }}>
+              New joining date:
+            </label>
+            <input
+              id="edit-offer-joining"
+              type="date"
+              min={todayIST()}
+              value={newJoiningDate}
+              onChange={(e) => setNewJoiningDate(e.target.value)}
+            />
+            <button
+              type="button"
+              className="btn sm primary"
+              disabled={!newJoiningDate || !!busy}
+              onClick={async () => {
+                await run(
+                  'joiningDate',
+                  () => patch(`/talent/offers/${o._id}/joining-date`, { joiningDate: newJoiningDate }),
+                  o.status === 'Draft'
+                    ? 'Joining date updated and offer letter refreshed'
+                    : 'Joining date updated'
+                );
+                setEditingJoining(false);
+              }}
+            >
+              {busy === 'joiningDate' ? 'Saving…' : 'Save date'}
+            </button>
+            <button type="button" className="btn sm ghost" onClick={() => setEditingJoining(false)}>
+              Cancel
+            </button>
+          </div>
+        )}
 
         {o.status === 'Draft' ? (
           <>
@@ -1668,7 +1915,7 @@ function Offers() {
 }
 
 // ---------------- Main Recruitment Component ----------------
-type Tab = 'resumes' | 'pipeline' | 'interviews' | 'requisitions' | 'offers';
+type Tab = 'resumes' | 'pipeline' | 'interviews' | 'requisitions' | 'offers' | 'settings';
 
 export function Recruitment() {
   const [tab, setTab] = useState<Tab>('pipeline');
@@ -1714,6 +1961,7 @@ export function Recruitment() {
           ['interviews', 'Interviews'],
           ['requisitions', `Requisitions (${reqsQ.data?.items?.length || 0})`],
           ['offers', `Offers (${offersQ.data?.items?.length || 0})`],
+          ['settings', 'Settings'],
         ]}
         value={tab}
         onChange={setTab}
@@ -1755,6 +2003,8 @@ export function Recruitment() {
       )}
 
       {tab === 'offers' && <Offers />}
+
+      {tab === 'settings' && <CoolingSettingsPanel />}
     </>
   );
 }

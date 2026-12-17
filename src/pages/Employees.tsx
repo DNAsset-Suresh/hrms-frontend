@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { Async, FormFields, Modal, PageHead, Pill, Table, type Field } from '../components/ui';
+import { AddFilterBar, resolveDateRange, type FilterValue } from '../components/AddFilter';
 import { SetupLinkNotice } from '../features/accounts/SetupLinkNotice';
 import { useMe } from '../hooks/auth';
 import { useAction, useDialog, useGet } from '../hooks/data';
@@ -1059,6 +1060,7 @@ export function Employees() {
   const [loginAccess, setLoginAccess] = useState('');
   const [dojFrom, setDojFrom] = useState('');
   const [dojTo, setDojTo] = useState('');
+  const [filterVal, setFilterVal] = useState<FilterValue>({ statuses: ['Current'] });
   const [page, setPage] = useState(1);
   const settings = useSettings();
   const { opts } = useEmployeeOptions(me.user.role === 'hr');
@@ -1110,40 +1112,64 @@ export function Employees() {
         }
       />
       {link && <SetupLinkNotice url={link} />}
-      <div className="filters">
-        <input type="search" placeholder="Search name, email, ID, designation" aria-label="Search employees" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
-        <select aria-label="Department" value={dept} onChange={(e) => { setDept(e.target.value); setPage(1); }}>
-          <option value="">All departments</option>
-          {(settings.data?.departments || []).map((d: string) => <option key={d}>{d}</option>)}
-        </select>
-        <select aria-label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
-          {['Current', 'Active', 'On Probation', 'Notice Period', 'Notice', 'Resigned', 'Inactive', 'Exited', 'All'].map((s) => <option key={s}>{s}</option>)}
-        </select>
-        <select aria-label="Employment type" value={employmentType} onChange={(e) => { setEmploymentType(e.target.value); setPage(1); }}>
-          <option value="">All types</option>
-          {['Full-Time', 'Part-Time', 'Contract', 'Intern'].map((t) => <option key={t}>{t}</option>)}
-        </select>
-        {me.user.role === 'hr' && (
-          <>
-            <select aria-label="Work location" value={workLocationId} onChange={(e) => { setWorkLocationId(e.target.value); setPage(1); }}>
-              {workLocOpts('All work locations').map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
+      <AddFilterBar
+        search={{
+          value: q,
+          onChange: (v) => { setQ(v); setPage(1); },
+          placeholder: 'Search name, email, ID, designation',
+          ariaLabel: 'Search employees',
+        }}
+        date={{ label: 'Joining date' }}
+        tag={{
+          label: 'Department',
+          multi: false,
+          options: (settings.data?.departments || []).map((d: string) => ({ value: d, label: d })),
+        }}
+        status={{
+          label: 'Status',
+          multi: false,
+          options: ['Current', 'Active', 'On Probation', 'Notice Period', 'Notice', 'Resigned', 'Inactive', 'Exited', 'All'].map((s) => ({ value: s, label: s })),
+        }}
+        value={filterVal}
+        onApply={(next) => {
+          setFilterVal(next);
+          const { from, to } = resolveDateRange(next);
+          setDojFrom(from);
+          setDojTo(to);
+          setDept(next.tags?.[0] || '');
+          setStatus(next.statuses?.[0] || 'Current');
+          setPage(1);
+        }}
+        onClear={() => {
+          setFilterVal({ statuses: ['Current'] });
+          resetFilters();
+        }}
+        extra={
+          <div className="filters" style={{ margin: 0 }}>
+            <select aria-label="Employment type" value={employmentType} onChange={(e) => { setEmploymentType(e.target.value); setPage(1); }}>
+              <option value="">All types</option>
+              {['Full-Time', 'Part-Time', 'Contract', 'Intern'].map((t) => <option key={t}>{t}</option>)}
             </select>
-            <select aria-label="Reporting manager" value={managerId} onChange={(e) => { setManagerId(e.target.value); setPage(1); }}>
-              {opts('All managers').map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
+            {me.user.role === 'hr' && (
+              <>
+                <select aria-label="Work location" value={workLocationId} onChange={(e) => { setWorkLocationId(e.target.value); setPage(1); }}>
+                  {workLocOpts('All work locations').map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
+                </select>
+                <select aria-label="Reporting manager" value={managerId} onChange={(e) => { setManagerId(e.target.value); setPage(1); }}>
+                  {opts('All managers').map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
+                </select>
+              </>
+            )}
+            <select aria-label="Login access" value={loginAccess} onChange={(e) => { setLoginAccess(e.target.value); setPage(1); }}>
+              <option value="">All login statuses</option>
+              <option value="active">Login: Active</option>
+              <option value="invited">Login: Invited</option>
+              <option value="disabled">Login: Disabled</option>
+              <option value="none">Login: No account</option>
             </select>
-          </>
-        )}
-        <select aria-label="Login access" value={loginAccess} onChange={(e) => { setLoginAccess(e.target.value); setPage(1); }}>
-          <option value="">All login statuses</option>
-          <option value="active">Login: Active</option>
-          <option value="invited">Login: Invited</option>
-          <option value="disabled">Login: Disabled</option>
-          <option value="none">Login: No account</option>
-        </select>
-        <input type="date" aria-label="Joined from" title="Joined from" value={dojFrom} onChange={(e) => { setDojFrom(e.target.value); setPage(1); }} />
-        <input type="date" aria-label="Joined to" title="Joined to" value={dojTo} onChange={(e) => { setDojTo(e.target.value); setPage(1); }} />
-        <button type="button" className="btn sm ghost" onClick={resetFilters}>Reset</button>
-      </div>
+          </div>
+        }
+      />
       <Async q={list}>
         {(d) => (
           <>

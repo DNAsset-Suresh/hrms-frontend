@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAction, useDialog, useGet } from '../hooks/data';
-import { Async, Card, FormModal, KV, PageHead, Table, Tabs } from '../components/ui';
-import { download, post, put } from '../services/api';
+import { Async, Card, Confirm, FormModal, KV, Modal, PageHead, Table, Tabs, useToast } from '../components/ui';
+import { del, download, patch, post, put } from '../services/api';
 import { AccountManagement } from '../features/accounts/AccountManagement';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -82,6 +82,14 @@ function Accounts() {
 
 function Data() {
   const act = useAction();
+  const toast = useToast();
+  const exportFile = async (url: string, filename: string, msg: string) => {
+    try {
+      await act(() => download(url, filename), msg);
+    } catch (e: any) {
+      toast(e?.message || 'Export failed. Please try again.');
+    }
+  };
   const [selectedModule, setSelectedModule] = useState<'employees' | 'attendance' | 'leave' | 'payroll' | 'expenses'>('employees');
   const [extractData, setExtractData] = useState<any>(null);
   const [activeSheetIndex, setActiveSheetIndex] = useState(0);
@@ -192,19 +200,19 @@ function Data() {
               <div className="inline" style={{ gap: '6px' }}>
                 <button
                   className="btn sm"
-                  onClick={() => act(() => download(`/admin/export/${m.id}?format=xlsx`, `${m.id}-export.xlsx`), `Exporting ${m.label} (.xlsx)`)}
+                  onClick={() => exportFile(`/admin/export/${m.id}?format=xlsx`, `${m.id}-export.xlsx`, `Exporting ${m.label} (.xlsx)`)}
                 >
                   Excel (.xlsx)
                 </button>
                 <button
                   className="btn sm"
-                  onClick={() => act(() => download(`/admin/export/${m.id}?format=pdf`, `${m.id}-report.pdf`), `Exporting ${m.label} (.pdf)`)}
+                  onClick={() => exportFile(`/admin/export/${m.id}?format=pdf`, `${m.id}-report.pdf`, `Exporting ${m.label} (.pdf)`)}
                 >
                   PDF Report
                 </button>
                 <button
                   className="btn sm ghost"
-                  onClick={() => act(() => download(`/admin/export/${m.id}?format=csv`, `${m.id}-export.csv`), `Exporting ${m.label} (.csv)`)}
+                  onClick={() => exportFile(`/admin/export/${m.id}?format=csv`, `${m.id}-export.csv`, `Exporting ${m.label} (.csv)`)}
                 >
                   CSV
                 </button>
@@ -419,9 +427,18 @@ function Environment() {
 function Policies() {
   const q = useGet<any>('/admin/policies');
   const act = useAction();
-  const [dlg, open, close] = useDialog<boolean>();
+  const [dlg, open, close] = useDialog<{ kind: 'new' } | { kind: 'view' | 'edit' | 'delete'; p: any }>();
+  const policyFields = [
+    { n: 'title', l: 'Policy title', req: true, ph: 'e.g. Annual Leave & Attendance Policy' },
+    { n: 'category', l: 'Category', t: 'select' as const, o: ['HR Policy', 'POSH', 'IT & Security', 'Leave & Attendance', 'Form / Handbook'] },
+    { n: 'version', l: 'Version', req: true },
+    { n: 'effectiveFrom', l: 'Effective from', t: 'date' as const, req: true },
+    { n: 'summary', l: 'Short summary', t: 'textarea' as const, rows: 2, ph: 'Brief overview shown in the policies list…' },
+    { n: 'content', l: 'Policy content / instructions', t: 'textarea' as const, rows: 5, req: true, ph: 'Full policy guidelines, rules, and instructions…' },
+    { n: 'requiresAcknowledgement', l: '', help: 'Require employee acknowledgement (notifies all active employees)', t: 'checkbox' as const, full: true },
+  ];
   return (
-    <Card title="HR Policies & Employee Acknowledgements" actions={<button className="btn sm primary" onClick={() => open(true)}>Publish policy</button>}>
+    <Card title="HR Policies & Employee Acknowledgements" actions={<button className="btn sm primary" onClick={() => open({ kind: 'new' })}>Publish policy</button>}>
       <Async q={q}>
         {(d) => (
           <Table
@@ -433,26 +450,70 @@ function Policies() {
               { h: 'Version', k: 'version' },
               { h: 'Effective', k: 'effectiveFrom' },
               { h: 'Acknowledgements', f: (r: any) => r.requiresAcknowledgement ? `${r.acknowledgedCount} / ${r.totalEmployees}` : 'Optional' },
+              {
+                h: 'Actions',
+                f: (r: any) => (
+                  <div className="inline" style={{ gap: 6 }}>
+                    <button type="button" className="btn sm ghost" onClick={() => open({ kind: 'view', p: r })}>View</button>
+                    <button type="button" className="btn sm ghost" onClick={() => open({ kind: 'edit', p: r })}>Edit</button>
+                    <button type="button" className="btn sm danger" onClick={() => open({ kind: 'delete', p: r })}>Delete</button>
+                  </div>
+                ),
+              },
             ]}
           />
         )}
       </Async>
-      {dlg && (
+      {dlg?.kind === 'new' && (
         <FormModal
           title="Publish HR Policy"
           wide
           onClose={close}
           initial={{ category: 'HR Policy', version: '1.0', effectiveFrom: new Date().toISOString().slice(0, 10), requiresAcknowledgement: true }}
-          fields={[
-            { n: 'title', l: 'Policy title', req: true },
-            { n: 'category', l: 'Category', t: 'select', o: ['HR Policy', 'POSH', 'IT & Security', 'Leave & Attendance', 'Form / Handbook'] },
-            { n: 'version', l: 'Version', req: true },
-            { n: 'effectiveFrom', l: 'Effective from', t: 'date', req: true },
-            { n: 'summary', l: 'Short summary', t: 'textarea' },
-            { n: 'content', l: 'Policy content / instructions', t: 'textarea', req: true },
-            { n: 'requiresAcknowledgement', l: 'Require employee acknowledgement (notifies all active employees)', t: 'checkbox' },
-          ]}
+          fields={policyFields}
           onSubmit={(v) => act(() => post('/admin/policies', v), 'HR policy published')}
+        />
+      )}
+      {dlg?.kind === 'view' && (
+        <Modal title={dlg.p.title} wide onClose={close}>
+          <div className="stack" style={{ gap: 12 }}>
+            <KV rows={[['Category', dlg.p.category], ['Version', dlg.p.version], ['Effective from', dlg.p.effectiveFrom], ['Acknowledgements', dlg.p.requiresAcknowledgement ? `${dlg.p.acknowledgedCount} / ${dlg.p.totalEmployees}` : 'Optional']]} />
+            {dlg.p.summary && <div className="sm muted">{dlg.p.summary}</div>}
+            <div style={{ whiteSpace: 'pre-wrap', padding: 12, borderRadius: 8, background: 'var(--sunk)', border: '1px solid var(--line)', fontSize: '0.9rem' }}>
+              {dlg.p.content}
+            </div>
+            <div className="dlg-actions">
+              <button type="button" className="btn primary" onClick={close}>Close</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {dlg?.kind === 'edit' && (
+        <FormModal
+          title={`Edit HR Policy: ${dlg.p.title}`}
+          wide
+          onClose={close}
+          initial={{
+            title: dlg.p.title,
+            category: dlg.p.category,
+            version: dlg.p.version,
+            effectiveFrom: dlg.p.effectiveFrom,
+            summary: dlg.p.summary || '',
+            content: dlg.p.content || '',
+            requiresAcknowledgement: Boolean(dlg.p.requiresAcknowledgement),
+          }}
+          fields={policyFields}
+          onSubmit={(v) => act(() => patch(`/admin/policies/${dlg.p.id}`, v), 'HR policy updated')}
+        />
+      )}
+      {dlg?.kind === 'delete' && (
+        <Confirm
+          title={`Delete "${dlg.p.title}"?`}
+          message="This will permanently remove the HR policy and its acknowledgement tracking from Settings and Employee Workspaces."
+          danger
+          ok="Delete policy"
+          onClose={close}
+          onConfirm={() => act(() => del(`/admin/policies/${dlg.p.id}`), 'HR policy deleted')}
         />
       )}
     </Card>
@@ -465,8 +526,8 @@ export function Settings() {
   const [tab, setTab] = useState<Tab>('company');
   return (
     <>
-      <PageHead title="Settings & data" />
-      <Tabs tabs={[['company', 'Company & policies'], ['policies', 'HR Policies'], ['accounts', 'Accounts'], ['data', 'Import & export'], ['env', 'Environment']]} value={tab} onChange={setTab} />
+      <PageHead title="Settings" />
+      <Tabs tabs={[['company', 'Company'], ['policies', 'HR Policies'], ['accounts', 'Accounts'], ['data', 'Import & export'], ['env', 'Environment']]} value={tab} onChange={setTab} />
       {tab === 'company' && <Async q={s}>{(d) => <Company s={d} />}</Async>}
       {tab === 'policies' && <Policies />}
       {tab === 'accounts' && <Accounts />}

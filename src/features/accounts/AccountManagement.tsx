@@ -313,9 +313,9 @@ export function AccountManagement() {
       existingEmployeeId: existingEmpId,
       ...(linkRole === 'hr'
         ? {
-            modulePermissions: permState,
-            isSuperAdmin: grantSuperAdmin,
-          }
+          modulePermissions: permState,
+          isSuperAdmin: grantSuperAdmin,
+        }
         : {}),
     };
 
@@ -360,24 +360,24 @@ export function AccountManagement() {
   const sectionInfo =
     subTab === 'employees'
       ? {
-          title: 'Employees · Create New Employee',
-          desc: 'Register new employees with auto-generated EMP IDs, onboarding tasks, and optional login activation.',
-          btn: '+ Create New Employee',
-          role: 'employee' as const,
-        }
+        title: 'Employees · Create New Employee',
+        desc: 'Register new employees with auto-generated EMP IDs, onboarding tasks, and optional login activation.',
+        btn: '+ Create New Employee',
+        role: 'employee' as const,
+      }
       : subTab === 'managers'
         ? {
-            title: 'Managers · Create New Manager',
-            desc: 'Register new managers or promote existing employees without creating duplicate employee records.',
-            btn: '+ Create New Manager',
-            role: 'manager' as const,
-          }
+          title: 'Managers · Create New Manager',
+          desc: 'Register new managers or promote existing employees without creating duplicate employee records.',
+          btn: '+ Create New Manager',
+          role: 'manager' as const,
+        }
         : {
-            title: 'HR Admins · Create New HR Admin',
-            desc: 'Register HR Administrators and configure granular module permissions (Super Admin controlled).',
-            btn: '+ Create New HR Admin',
-            role: 'hr' as const,
-          };
+          title: 'HR Admins · Create New HR Admin',
+          desc: 'Register HR Administrators and configure granular module permissions (Super Admin controlled).',
+          btn: '+ Create New HR Admin',
+          role: 'hr' as const,
+        };
 
   return (
     <div className="stack">
@@ -517,10 +517,10 @@ export function AccountManagement() {
                         {!isSelf && r.accountStatus !== 'disabled' && (
                           <button type="button" className="btn sm" onClick={() => void handleActivateLogin(r)}>
                             {r.accountStatus === 'active'
-                              ? 'Reset password'
+                              ? 'Password Recovery Link'
                               : r.accountStatus === 'no_login'
-                                ? 'Activate login'
-                                : 'Setup link'}
+                                ? 'Password Recovery Link'
+                                : 'Password Recovery Link'}
                           </button>
                         )}
                         {!isSelf && canManageTarget && r.userId && (
@@ -664,9 +664,9 @@ export function AccountManagement() {
                     phone: editForm.phone,
                     ...(editForm.role === 'hr' && isSuperAdmin
                       ? {
-                          permissions: extraPerms,
-                          modulePermissions: editSuperAdmin ? null : editPerms,
-                        }
+                        permissions: extraPerms,
+                        modulePermissions: editSuperAdmin ? null : editPerms,
+                      }
                       : {}),
                   }),
                 'Account updated',

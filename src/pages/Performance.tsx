@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMe } from '../hooks/auth';
 import { useAction, useDialog, useGet } from '../hooks/data';
-import { Async, Card, Confirm, FormModal, Kpi, PageHead, Pill, Table, Tabs } from '../components/ui';
+import { Async, Card, Confirm, FormModal, Kpi, Modal, PageHead, Pill, Table, Tabs } from '../components/ui';
 import { del, patch, post } from '../services/api';
 
 const STEPS = ['Draft', 'Goals submitted', 'Self-assessed', 'Reviewed'];
@@ -100,9 +100,13 @@ function Team() {
               <Kpi label="Reviewed" value={done} />
             </div>
             <Card title={`Cycle ${d.cycle}`}>
-              <Table rows={d.rows.filter((r: any) => r.employeeId !== me.employee?.id)} cols={[{ h: 'Employee', f: (r: any) => <>{r.name} <span className="muted sm">{r.code}</span></> }, { h: 'Department', k: 'dept' }, { h: 'Goals', k: 'goals', num: true }, { h: 'Weight', f: (r: any) => `${r.totalWeight}%`, num: true }, { h: 'Status', f: (r: any) => <Pill>{r.status}</Pill> }, { h: 'Rating', f: (r: any) => r.overallRating ?? '—', num: true }, { h: '', f: (r: any) => <button className="btn sm" onClick={() => setSel(r)}>Open</button> }]} />
+              <Table rows={d.rows.filter((r: any) => r.employeeId !== me.employee?.id)} cols={[{ h: 'Employee', f: (r: any) => <>{r.name} <span className="muted sm">{r.code}</span></> }, { h: 'Department', k: 'dept' }, { h: 'Goals', k: 'goals', num: true }, { h: 'Weight', f: (r: any) => `${r.totalWeight}%`, num: true }, { h: 'Status', f: (r: any) => <Pill>{r.status}</Pill> }, { h: 'Rating', f: (r: any) => r.overallRating ?? '—', num: true }, { h: '', f: (r: any) => <button type="button" className="btn sm" onClick={() => setSel(r)}>Open</button> }]} />
             </Card>
-            {sel && <><h3>{sel.name}</h3><Goals employeeId={sel.employeeId} mode="manager" /></>}
+            {sel && (
+              <Modal title={`Performance · ${sel.name}${sel.code ? ` (${sel.code})` : ''}`} wide onClose={() => setSel(null)}>
+                <Goals employeeId={sel.employeeId} mode="manager" />
+              </Modal>
+            )}
           </>
         );
       }}

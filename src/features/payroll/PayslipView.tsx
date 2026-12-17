@@ -4,8 +4,22 @@ import logoWhite from '../../assets/dnasset-logo-white.png';
 
 export function PayslipView({ line, company }: { line: any; company?: string }) {
   const s = line.snapshot;
-  const earn: [string, number][] = [['Basic', line.earnings.basic], ['House rent allowance', line.earnings.hra], ['Special allowance', line.earnings.special]];
-  const ded: [string, number][] = [['Provident fund', line.deductions.pf], ['ESI', line.deductions.esi], ['Professional tax', line.deductions.pt], ['Income tax (TDS)', line.deductions.tds]];
+  const isSpecial = line.kind === 'Off-cycle' || line.kind === 'Supplemental';
+  const earn: [string, number][] =
+    line.kind === 'Supplemental'
+      ? [[line.paymentType || 'Supplemental earning', line.earnings.bonus ?? line.grossPaise]]
+      : [
+          ['Basic', line.earnings.basic || 0],
+          ['House rent allowance', line.earnings.hra || 0],
+          ['Special allowance', line.earnings.special || 0],
+        ];
+  const ded: [string, number][] = [
+    ['Provident fund', line.deductions.pf || 0],
+    ['ESI', line.deductions.esi || 0],
+    ['Professional tax', line.deductions.pt || 0],
+    ['Income tax (TDS)', line.deductions.tds || 0],
+    ...(line.deductions.extra ? ([['Additional deductions', line.deductions.extra]] as [string, number][]) : []),
+  ];
   return (
     <div className="slip" id="payslip">
       <div className="slip-h">
@@ -14,7 +28,12 @@ export function PayslipView({ line, company }: { line: any; company?: string }) 
             <img className="logo-for-light" src={logoDark} alt={company || 'DNAsset'} style={{ maxHeight: 44 }} />
             <img className="logo-for-dark" src={logoWhite} alt={company || 'DNAsset'} style={{ maxHeight: 44 }} />
           </span>
-          <div className="sm muted">Payslip for {fmonth(line.period)}</div>
+          <div className="sm muted">
+            {isSpecial ? `${line.kind} Payslip` : 'Payslip'} for {fmonth(line.period)}
+            {line.runCode ? ` · ${line.runCode}` : ''}
+            {line.paymentType ? ` · ${line.paymentType}` : ''}
+          </div>
+          {line.paymentRef && <div className="sm muted">Payment ref: {line.paymentRef}{line.paymentDate ? ` · Paid on ${line.paymentDate}` : ''}</div>}
         </div>
         <div className="sm slip-emp">{s.name} · <span className="mono">{s.code}</span><br />{s.designation}, {s.dept}</div>
       </div>

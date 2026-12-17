@@ -11,8 +11,6 @@ import { employeeFields } from './Employees';
 
 type ProfileTab =
   | 'overview'
-  | 'personal'
-  | 'contact'
   | 'employment'
   | 'organization'
   | 'documents'
@@ -246,6 +244,7 @@ function IndividualProfile({ id }: { id: string }) {
 
   const hrEditFields = (): Field[] => [
     { n: 'code', l: 'Employee ID', req: true },
+    { n: 'doj', l: 'Date of joining', t: 'date', req: true },
     ...employeeFields(settings.data, opts('No manager').filter(([v]) => v !== id), false, workLocOpts('None (no office geofence)')),
     { n: 'personalEmail', l: 'Personal email', t: 'email' },
     { n: 'emergencyName', l: 'Emergency contact name' },
@@ -367,7 +366,7 @@ function IndividualProfile({ id }: { id: string }) {
                         setLink(r.setupUrl);
                       }}
                     >
-                      {e.account.status === 'active' ? 'Reset password' : 'Issue setup link'}
+                      {e.account.status === 'active' ? 'Password Recovery Link' : 'Password Recovery Link'}
                     </button>
                   )}
                   {isHR && !isSelf && e.status !== 'Exited' && e.status !== 'Inactive' && (
@@ -406,13 +405,11 @@ function IndividualProfile({ id }: { id: string }) {
                 </div>
               )}
 
-              {/* 8 Organized Profile Sections */}
+              {/* Organized Profile Sections */}
               <div className="emp-prof-tabs" role="tablist" aria-label="Employee profile sections">
                 {(
                   [
                     ['overview', 'Profile Overview'],
-                    ['personal', 'Personal Information'],
-                    ['contact', 'Contact Information'],
                     ['employment', 'Employment Information'],
                     ['organization', 'Organization Details'],
                     ...(canViewPrivate
@@ -449,14 +446,6 @@ function IndividualProfile({ id }: { id: string }) {
                         ['Reporting Manager', e.manager ? `${e.manager.name} (${e.manager.code})` : 'None'],
                         ['Employment Status', <Pill key="s">{e.status}</Pill>],
                         ['Date of Joining', fdate(e.doj)],
-                      ]}
-                    />
-                  </Card>
-                  <Card title="Quick Summary & Links">
-                    <KV
-                      rows={[
-                        ['Official Email', e.email],
-                        ['Phone', e.phone || '—'],
                         ['Work Location', e.workLocation ? `${e.workLocation.name} (${e.workLocation.radiusMeters}m)` : 'None'],
                         ['Employment Type', e.employmentType || 'Full-Time'],
                       ]}
@@ -466,11 +455,7 @@ function IndividualProfile({ id }: { id: string }) {
                       <Link className="btn sm" to="/attendance">Attendance</Link>
                     </div>
                   </Card>
-                </div>
-              )}
 
-              {tab === 'personal' && (
-                <div className="grid">
                   <Card
                     title="Personal Information"
                     actions={
@@ -495,15 +480,46 @@ function IndividualProfile({ id }: { id: string }) {
                       ]}
                     />
                   </Card>
+
+                  <Card
+                    title="Contact Information"
+                    actions={
+                      !isReadOnly && (isHR || isSelf) ? (
+                        <button type="button" className="btn sm" onClick={() => setEditKind(isHR ? 'hr' : 'self')}>Edit</button>
+                      ) : undefined
+                    }
+                  >
+                    <KV
+                      rows={[
+                        ['Official Email', e.email],
+                        ['Personal Phone', e.phone || '—'],
+                        ...(!e.restricted
+                          ? ([
+                            ['Personal Email', e.personalEmail || '—'],
+                            ['Residential Address', e.address || '—'],
+                            ['Emergency Contact Name', e.emergencyContact?.name || '—'],
+                            ['Relationship', e.emergencyContact?.relation || '—'],
+                            ['Emergency Phone', e.emergencyContact?.phone || '—'],
+                          ] as [string, any][])
+                          : []),
+                      ]}
+                    />
+                  </Card>
+
                   {!e.restricted && (
                     <Card
                       title="Pay & Statutory Details"
                       actions={
-                        !reveal ? (
-                          <button type="button" className="btn sm" onClick={async () => setReveal(await act(() => post(`/employees/${id}/reveal`)))}>
-                            Show full numbers
-                          </button>
-                        ) : undefined
+                        <button
+                          type="button"
+                          className="btn sm"
+                          onClick={async () => {
+                            if (reveal) setReveal(null);
+                            else setReveal(await act(() => post(`/employees/${id}/reveal`)));
+                          }}
+                        >
+                          {reveal ? 'Hide numbers' : 'Show full numbers'}
+                        </button>
                       }
                     >
                       <KV
@@ -519,33 +535,6 @@ function IndividualProfile({ id }: { id: string }) {
                     </Card>
                   )}
                 </div>
-              )}
-
-              {tab === 'contact' && (
-                <Card
-                  title="Contact Information"
-                  actions={
-                    !isReadOnly && (isHR || isSelf) ? (
-                      <button type="button" className="btn sm" onClick={() => setEditKind(isHR ? 'hr' : 'self')}>Edit</button>
-                    ) : undefined
-                  }
-                >
-                  <KV
-                    rows={[
-                      ['Official Email', e.email],
-                      ['Personal Phone', e.phone || '—'],
-                      ...(!e.restricted
-                        ? ([
-                          ['Personal Email', e.personalEmail || '—'],
-                          ['Residential Address', e.address || '—'],
-                          ['Emergency Contact Name', e.emergencyContact?.name || '—'],
-                          ['Relationship', e.emergencyContact?.relation || '—'],
-                          ['Emergency Phone', e.emergencyContact?.phone || '—'],
-                        ] as [string, any][])
-                        : []),
-                    ]}
-                  />
-                </Card>
               )}
 
               {tab === 'employment' && (
@@ -818,7 +807,7 @@ function IndividualProfile({ id }: { id: string }) {
                       },
                     };
                     for (const k of ['pan', 'uan', 'esic', 'bankAccount']) if (!body[k]) delete body[k];
-                    for (const k of ['id', 'lwd', 'manager', 'workLocation', 'account', 'restricted', 'ctcPaise', 'doj', 'profilePhoto', 'emergencyName', 'emergencyRelation', 'emergencyPhone', 'profileChangeRequests', 'taxProfile', 'deactivatedAt', 'deactivationReason']) delete body[k];
+                    for (const k of ['id', 'lwd', 'manager', 'workLocation', 'account', 'restricted', 'ctcPaise', 'profilePhoto', 'emergencyName', 'emergencyRelation', 'emergencyPhone', 'profileChangeRequests', 'taxProfile', 'deactivatedAt', 'deactivationReason']) delete body[k];
                     return act(() => patch(`/employees/${id}`, body), 'Profile updated');
                   }}
                 />

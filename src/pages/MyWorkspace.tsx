@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth, useMe } from '../hooks/auth';
 import { useAction, useDialog, useGet } from '../hooks/data';
-import { Async, Card, FormModal, KV, PageHead, Pill } from '../components/ui';
+import { Async, Card, FormModal, KV, PageHead, Pill, useToast } from '../components/ui';
 import { patch, post, put } from '../services/api';
 import { fdate, inr, ROLE_LABEL } from '../services/format';
 import { Balances } from '../features/leave/LeaveBalances';
@@ -14,6 +14,7 @@ export function MyWorkspace() {
   const exits = useGet<any>(me.employee ? '/exits' : null);
   const policies = useGet<any>(me.employee ? '/admin/policies' : null);
   const act = useAction();
+  const toast = useToast();
   const [dlg, open, close] = useDialog<string>();
   const [ids, setIds] = useState<any>(null);
   const settings = useGet<any>('/admin/settings');
@@ -29,7 +30,18 @@ export function MyWorkspace() {
             </Card>
             <Card title="Pay and statutory details" actions={<button className="btn sm" onClick={() => open('bank')}>Update bank details</button>}>
               <KV rows={[['Annual CTC', inr(e.ctcPaise)], ['PAN', ids?.pan ?? e.pan], ['UAN', ids?.uan ?? e.uan], ['ESI IP', ids?.esic ?? e.esic], ['Bank account', ids?.bankAccount ?? e.bankAccount], ['IFSC', e.ifsc]]} />
-              {!ids && <span><button className="btn sm" onClick={async () => setIds(await act(() => post(`/employees/${e.id}/reveal`)))}>Show full numbers</button></span>}
+              <span>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={async () => {
+                    if (ids) setIds(null);
+                    else setIds(await act(() => post(`/employees/${e.id}/reveal`)));
+                  }}
+                >
+                  {ids ? 'Hide numbers' : 'Show full numbers'}
+                </button>
+              </span>
               <div className="row"><Link className="btn sm" to="/payroll">My payslips</Link><Link className="btn sm" to="/compensation">My compensation</Link></div>
             </Card>
             <Card title="Leave balance"><Balances /><Link className="btn sm" to="/leave">Apply or view requests</Link></Card>
@@ -47,12 +59,26 @@ export function MyWorkspace() {
                             <Pill>{p.acknowledgedByMe ? 'Acknowledged' : p.requiresAcknowledgement ? 'Pending' : 'Info'}</Pill>
                           </div>
                           {p.summary && <p className="sm muted" style={{ margin: 0 }}>{p.summary}</p>}
+                          {p.content && (
+                            <details>
+                              <summary className="sm" style={{ cursor: 'pointer' }}>Read full policy</summary>
+                              <div className="sm" style={{ whiteSpace: 'pre-wrap', marginTop: 6, padding: 8, borderRadius: 6, background: 'var(--sunk)' }}>
+                                {p.content}
+                              </div>
+                            </details>
+                          )}
                           {p.requiresAcknowledgement && !p.acknowledgedByMe && (
                             <div>
                               <button
                                 type="button"
                                 className="btn sm primary"
-                                onClick={() => act(() => post(`/admin/policies/${p.id}/acknowledge`), 'Policy acknowledged')}
+                                onClick={async () => {
+                                  try {
+                                    await act(() => post(`/admin/policies/${p.id}/acknowledge`), 'Policy acknowledged');
+                                  } catch (err: any) {
+                                    toast(err?.message || 'Could not acknowledge policy.');
+                                  }
+                                }}
                               >
                                 Acknowledge Policy
                               </button>

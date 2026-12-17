@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Async, Card, Confirm, Empty, Modal, Pill, Table, useToast } from '../../components/ui';
 import { useAction, useGet } from '../../hooks/data';
 import { del, get, patch, post, postFormData } from '../../services/api';
@@ -53,6 +53,12 @@ export function ResumeUploadTab({ onCandidateSaved }: { onCandidateSaved?: (reqI
   const [updateDupId, setUpdateDupId] = useState('');
   const [overrideCooling, setOverrideCooling] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<any>(null);
+  const [manualEdit, setManualEdit] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const closePreview = useCallback(() => {
+    setManualEdit(false);
+    setPreviewId(null);
+  }, []);
 
   const openReqs = useMemo(
     () => (reqsQ.data?.items || []).filter((r: any) => r.status === 'Open'),
@@ -273,12 +279,35 @@ export function ResumeUploadTab({ onCandidateSaved }: { onCandidateSaved?: (reqI
     onCandidateSaved?.(saveReqId);
   };
 
+  const applyDraftToForm = (d: any) => {
+    setPreviewData(d);
+    setSaveReqId(d.requisitionId?._id || d.requisitionId || openReqs[0]?._id || '');
+    setForm({
+      name: d.extracted?.name || '',
+      email: d.extracted?.email || '',
+      phone: d.extracted?.phone || '',
+      altPhone: d.extracted?.altPhone || '',
+      location: d.extracted?.location || '',
+      linkedin: d.extracted?.linkedin || '',
+      portfolio: d.extracted?.portfolio || '',
+      currentDesignation: d.extracted?.currentDesignation || '',
+      currentCompany: d.extracted?.currentCompany || '',
+      department: d.extracted?.department || '',
+      experienceLabel: d.extracted?.experienceLabel || '',
+      totalExperienceMonths: d.extracted?.totalExperienceMonths || 0,
+      summary: d.extracted?.summary || '',
+      skillsText: (d.extracted?.skills || []).join(', '),
+      educationText: (d.extracted?.education || []).join('\n'),
+      notes: d.notes || '',
+      source: d.source || 'Resume upload',
+    });
+  };
+
   const handleReextract = async (id: string) => {
     const res = await act(() => post(`/talent/resumes/drafts/${id}/reextract`), 'Resume re-extracted');
     await draftsQ.refetch();
     if (previewId === id && res) {
-      setPreviewId(null);
-      setTimeout(() => setPreviewId(id), 0);
+      applyDraftToForm(res);
     }
   };
 
@@ -503,7 +532,7 @@ export function ResumeUploadTab({ onCandidateSaved }: { onCandidateSaved?: (reqI
         <Modal
           title={previewData ? `Candidate Profile Preview · ${previewData.filename}` : 'Loading resume preview…'}
           wide
-          onClose={() => setPreviewId(null)}
+          onClose={closePreview}
         >
           {previewLoading || !previewData || !form ? (
             <Empty>Loading extracted candidate details…</Empty>
@@ -593,23 +622,43 @@ export function ResumeUploadTab({ onCandidateSaved }: { onCandidateSaved?: (reqI
 
               {/* Right column: Editable Candidate Profile Form */}
               <div className="stack" style={{ gap: 10 }}>
+                {(previewData.activeCooling || previewData.duplicates?.some((d: any) => d.coolingStatus === 'active' || (d.coolingPeriodUntil && new Date(d.coolingPeriodUntil) > new Date()))) && (
+                  <div className="alert bad" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <b>Cooling-off Active</b>
+                    {previewData.activeCooling ? (
+                      <div className="sm" style={{ display: 'grid', gap: 4 }}>
+                        <div>
+                          Previous application:{' '}
+                          <b>
+                            {previewData.activeCooling.requisitionCode
+                              ? `${previewData.activeCooling.requisitionCode} · ${previewData.activeCooling.requisitionTitle}`
+                              : previewData.activeCooling.requisitionTitle || '—'}
+                          </b>{' '}
+                          · Rejected on <b>{previewData.activeCooling.rejectedAt ? fdate(previewData.activeCooling.rejectedAt) : '—'}</b> · Eligible on{' '}
+                          <b>{previewData.activeCooling.eligibleDate ? fdate(previewData.activeCooling.eligibleDate) : '—'}</b> ({previewData.activeCooling.remainingDays} day(s) remaining).
+                        </div>
+                        {previewData.activeCooling.candidateMessage && (
+                          <div style={{ padding: '6px 8px', borderRadius: 4, background: 'rgba(255,255,255,0.4)' }}>
+                            <b>Candidate notification:</b> {previewData.activeCooling.candidateMessage}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="sm">
+                        {previewData.duplicates
+                          .filter((d: any) => d.coolingPeriodUntil && new Date(d.coolingPeriodUntil) > new Date())
+                          .map((d: any) => `${d.name} (${d.email}) is in cooling period until ${fdate(d.coolingPeriodUntil)} (${d.remainingCoolingDays ?? 0} day(s) remaining).`)
+                          .join(' ')}
+                      </span>
+                    )}
+                    <label className="chk" style={{ marginTop: 4 }}>
+                      <input type="checkbox" checked={overrideCooling} onChange={(e) => setOverrideCooling(e.target.checked)} />
+                      HR override active cooling-off restriction
+                    </label>
+                  </div>
+                )}
                 {previewData.duplicates?.length > 0 && (
                   <div className="stack" style={{ gap: 8 }}>
-                    {previewData.duplicates.some((d: any) => d.coolingPeriodUntil && new Date(d.coolingPeriodUntil) > new Date()) && (
-                      <div className="alert bad">
-                        <b>3-Month Cooling Period Active</b>
-                        <span className="sm">
-                          {previewData.duplicates
-                            .filter((d: any) => d.coolingPeriodUntil && new Date(d.coolingPeriodUntil) > new Date())
-                            .map((d: any) => `${d.name} (${d.email}) is in cooling period until ${fdate(d.coolingPeriodUntil)}.`)
-                            .join(' ')}
-                        </span>
-                        <label className="chk" style={{ marginTop: 4 }}>
-                          <input type="checkbox" checked={overrideCooling} onChange={(e) => setOverrideCooling(e.target.checked)} />
-                          HR override active 3-month cooling period
-                        </label>
-                      </div>
-                    )}
                     <div className="alert warn">
                       <b>Potential duplicate candidate detected</b>
                       <span className="sm">
@@ -631,49 +680,68 @@ export function ResumeUploadTab({ onCandidateSaved }: { onCandidateSaved?: (reqI
                   </div>
                 )}
 
-                <div className="fld">
-                  <label>Target Open Requisition <span className="req">*</span></label>
-                  <select value={saveReqId} onChange={(e) => setSaveReqId(e.target.value)}>
-                    <option value="">Select open requisition…</option>
-                    {openReqs.map((r: any) => (
-                      <option key={r._id} value={r._id}>
-                        {r.code} · {r.title} ({r.dept})
-                      </option>
-                    ))}
-                  </select>
+                <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <div className="fld" style={{ flex: 1, minWidth: 220 }}>
+                    <label>Target Open Requisition <span className="req">*</span></label>
+                    <select value={saveReqId} onChange={(e) => setSaveReqId(e.target.value)}>
+                      <option value="">Select open requisition…</option>
+                      {openReqs.map((r: any) => (
+                        <option key={r._id} value={r._id}>
+                          {r.code} · {r.title} ({r.dept})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    className={`btn sm ${manualEdit ? 'primary' : 'ghost'}`}
+                    style={{ marginTop: 18 }}
+                    onClick={() => {
+                      setManualEdit((v) => !v);
+                      setTimeout(() => nameInputRef.current?.focus(), 0);
+                    }}
+                  >
+                    {manualEdit ? 'Editing Manually ✓' : '✎ Manual Edit'}
+                  </button>
                 </div>
+
+                {manualEdit && (
+                  <div className="alert info" style={{ padding: '8px 10px' }}>
+                    <span>Manual edit mode active — update any extracted fields below and click <b>Save Draft</b> or <b>Save Candidate</b>.</span>
+                  </div>
+                )}
 
                 <div className="grid-form">
                   <div className="fld">
-                    <label>Full Name <span className="req">*</span> {fieldPill(previewData.fieldStatus?.name)}</label>
-                    <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                    <label>Full Name <span className="req">*</span> {fieldPill(form.name?.trim() ? previewData.fieldStatus?.name : 'unavailable')}</label>
+                    <input ref={nameInputRef} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
                   </div>
                   <div className="fld">
-                    <label>Email <span className="req">*</span> {fieldPill(previewData.fieldStatus?.email)}</label>
+                    <label>Email <span className="req">*</span> {fieldPill(form.email?.trim() ? previewData.fieldStatus?.email : 'unavailable')}</label>
                     <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
                   </div>
                   <div className="fld">
-                    <label>Mobile {fieldPill(previewData.fieldStatus?.phone)}</label>
+                    <label>Mobile {fieldPill(form.phone?.trim() ? previewData.fieldStatus?.phone : 'unavailable')}</label>
                     <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
                   </div>
                   <div className="fld">
-                    <label>Location {fieldPill(previewData.fieldStatus?.location)}</label>
+                    <label>Location {fieldPill(form.location?.trim() ? previewData.fieldStatus?.location : 'unavailable')}</label>
                     <input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
                   </div>
                   <div className="fld">
-                    <label>Current Designation {fieldPill(previewData.fieldStatus?.currentDesignation)}</label>
+                    <label>Current Designation {fieldPill(form.currentDesignation?.trim() ? previewData.fieldStatus?.currentDesignation : 'needs_verification')}</label>
                     <input value={form.currentDesignation} onChange={(e) => setForm({ ...form, currentDesignation: e.target.value })} />
                   </div>
                   <div className="fld">
-                    <label>Current Company {fieldPill(previewData.fieldStatus?.currentCompany)}</label>
+                    <label>Current Company {fieldPill(form.currentCompany?.trim() ? previewData.fieldStatus?.currentCompany : 'unavailable')}</label>
                     <input value={form.currentCompany} onChange={(e) => setForm({ ...form, currentCompany: e.target.value })} />
                   </div>
                   <div className="fld">
-                    <label>Department {fieldPill(previewData.fieldStatus?.department)}</label>
+                    <label>Department {fieldPill(form.department?.trim() ? previewData.fieldStatus?.department : 'needs_verification')}</label>
                     <input value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} />
                   </div>
                   <div className="fld">
-                    <label>Total Experience {fieldPill(previewData.fieldStatus?.experienceLabel)}</label>
+                    <label>Total Experience {fieldPill(form.experienceLabel?.trim() ? previewData.fieldStatus?.experienceLabel : 'needs_verification')}</label>
                     <input value={form.experienceLabel} onChange={(e) => setForm({ ...form, experienceLabel: e.target.value })} />
                   </div>
                   <div className="fld full">

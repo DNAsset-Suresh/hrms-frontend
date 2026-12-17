@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Async, Card, Confirm, FormModal, KV, Kpi, Modal, PageHead, Pill, Table, Tabs } from '../components/ui';
 import { PayslipView } from '../features/payroll/PayslipView';
+import { PayrollHistoryTab, SpecialPayrollTab } from '../features/payroll/SpecialPayrollTabs';
 import { useMe } from '../hooks/auth';
 import { useAction, useDialog, useGet } from '../hooks/data';
 import { useEmployeeOptions } from '../hooks/options';
 import { del, download, patch, post, saveBlob } from '../services/api';
-import { fdate, fdt, fmonth, inr, shiftMonth, thisMonth } from '../services/format';
+import { fdate, fdt, fmonth, inr, shiftMonth, thisMonth, todayIST } from '../services/format';
 
 function downloadSlip(line: any) {
   const el = document.getElementById('payslip');
@@ -31,9 +32,14 @@ function MyPayslips() {
   const q = useGet<any>('/payroll/payslips');
   return (
     <Card title="My payslips">
-      <Async q={q}>{(d) => <Table rows={d.items} empty="No locked payslips yet." cols={[{ h: 'Period', f: (r: any) => fmonth(r.period) }, { h: 'Paid days', k: 'paidDays', num: true }, { h: 'Gross', f: (r: any) => inr(r.grossPaise), num: true }, { h: 'Net', f: (r: any) => inr(r.netPaise), num: true }, { h: '', f: (r: any) => <Link className="btn sm" to={`/payroll/payslip/${r._id}`}>View</Link> }]} />}</Async>
+      <Async q={q}>{(d) => <Table rows={d.items} empty="No locked or paid payslips yet." cols={[{ h: 'Period', f: (r: any) => fmonth(r.period) }, { h: 'Type', f: (r: any) => <Pill kind="info">{r.kind || 'Regular'}</Pill> }, { h: 'Ref / Payment', f: (r: any) => r.runCode || r.paymentType || 'Monthly' }, { h: 'Paid days', f: (r: any) => r.paidDays || '—', num: true }, { h: 'Gross', f: (r: any) => inr(r.grossPaise), num: true }, { h: 'Net', f: (r: any) => inr(r.netPaise), num: true }, { h: '', f: (r: any) => <Link className="btn sm" to={`/payroll/payslip/${r._id}`}>View</Link> }]} />}</Async>
     </Card>
   );
+}
+
+function isPayrollWindowOpenClient() {
+  const day = Number(todayIST().slice(8, 10));
+  return day >= 30 || day <= 2;
 }
 
 function RunDetail({ id, onClose }: { id: string; onClose: () => void }) {
@@ -43,46 +49,54 @@ function RunDetail({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <Modal title="Payroll run" onClose={onClose} wide>
       <Async q={q}>
-        {({ run, lines }) => (
-          <>
-            <div className="row"><h2>{fmonth(run.period)}</h2><Pill>{run.status}</Pill><span className="sm muted">Calculated {fdt(run.calculatedAt)}{run.lockedAt ? ` · locked ${fdt(run.lockedAt)}` : ''}</span></div>
-            {!run.ruleSnapshot?.verified && <div className="alert warn"><b>Statutory rules not verified</b><span>{run.ruleSnapshot?.source}</span></div>}
-            <div className="kpis">
-              <Kpi label="Employees" value={run.totals?.employees ?? 0} />
-              <Kpi label="Gross" value={inr(run.totals?.gross)} />
-              <Kpi label="Reimbursements" value={inr(run.totals?.reimbursements)} />
-              <Kpi label="Net pay" value={inr(run.totals?.net)} />
-              <Kpi label="PF / ESI / PT / TDS" value={<span style={{ fontSize: '.9rem' }}>{inr(run.totals?.pf)} / {inr(run.totals?.esi)} / {inr(run.totals?.pt)} / {inr(run.totals?.tds)}</span>} />
-            </div>
-            <Table
-              rows={lines}
-              cols={[
-                { h: 'Employee', f: (l: any) => <>{l.snapshot.name} <span className="muted sm">{l.snapshot.code}</span>{l.warnings?.map((w: string) => <div className="sm" key={w} style={{ color: 'var(--warn)' }}>⚠ {w}</div>)}</> },
-                { h: 'Paid / LOP', f: (l: any) => `${l.paidDays} / ${l.lopDays}`, num: true },
-                { h: 'Gross', f: (l: any) => inr(l.grossPaise), num: true },
-                { h: 'Reimb.', f: (l: any) => inr(l.reimbursementPaise), num: true },
-                { h: 'Adj.', f: (l: any) => inr(l.earnings.adjustment || 0), num: true },
-                { h: 'PF', f: (l: any) => inr(l.deductions.pf), num: true },
-                { h: 'ESI', f: (l: any) => inr(l.deductions.esi), num: true },
-                { h: 'PT', f: (l: any) => inr(l.deductions.pt), num: true },
-                { h: 'TDS', f: (l: any) => inr(l.deductions.tds), num: true },
-                { h: 'Net', f: (l: any) => <b>{inr(l.netPaise)}</b>, num: true },
-                ...(run.status === 'Locked' ? [{ h: '', f: (l: any) => <Link className="btn sm" to={`/payroll/payslip/${l._id}`}>Payslip</Link> }] : []),
-              ]}
-              empty="No eligible employees in this period."
-            />
-            <div className="dlg-actions">
-              {run.status === 'Draft' && <>
-                <button className="btn ghost" onClick={() => open('discard')}>Discard draft</button>
-                <button className="btn" onClick={() => act(() => post(`/payroll/runs/${id}/recalculate`), 'Recalculated')}>Recalculate</button>
-                <button className="btn primary" onClick={() => open('lock')}>Review and lock</button>
-              </>}
-              {run.status === 'Locked' && <button className="btn" onClick={() => download(`/payroll/compliance/${run.period}/export/register`, `payroll-register-${run.period}.csv`)}>Download register (CSV)</button>}
-            </div>
-            {dlg === 'lock' && <Confirm title={`Lock payroll ${fmonth(run.period)}`} message="Locking publishes payslips, marks included reimbursements as paid, applies pending adjustments and makes this run permanent. It cannot be edited or recalculated afterwards." ok="Lock payroll" onClose={close} onConfirm={() => act(() => post(`/payroll/runs/${id}/lock`), 'Payroll locked')} />}
-            {dlg === 'discard' && <Confirm title="Discard draft" message="Removes this draft and releases reserved reimbursements." danger ok="Discard" onClose={close} onConfirm={async () => { await act(() => del(`/payroll/runs/${id}`), 'Draft discarded'); onClose(); }} />}
-          </>
-        )}
+        {({ run, lines, processingWindow }) => {
+          const windowOpen = processingWindow?.open ?? isPayrollWindowOpenClient();
+          return (
+            <>
+              <div className="row"><h2>{fmonth(run.period)}</h2><Pill>{run.status}</Pill><span className="sm muted">Calculated {fdt(run.calculatedAt)}{run.lockedAt ? ` · locked ${fdt(run.lockedAt)}` : ''}</span></div>
+              {run.status === 'Draft' && !windowOpen && (
+                <div className="alert warn">
+                  <b>Payroll processing closed</b>
+                  <span>Payroll locking and processing are allowed only from the 30th to the 2nd of the month (IST). Today is {fdate(processingWindow?.today || todayIST())}.</span>
+                </div>
+              )}
+              {!run.ruleSnapshot?.verified && <div className="alert warn"><b>Statutory rules not verified</b><span>{run.ruleSnapshot?.source}</span></div>}
+              <div className="kpis">
+                <Kpi label="Employees" value={run.totals?.employees ?? 0} />
+                <Kpi label="Gross" value={inr(run.totals?.gross)} />
+                <Kpi label="Reimbursements" value={inr(run.totals?.reimbursements)} />
+                <Kpi label="Net pay" value={inr(run.totals?.net)} />
+                <Kpi label="PF / ESI / PT / TDS" value={<span style={{ fontSize: '.9rem' }}>{inr(run.totals?.pf)} / {inr(run.totals?.esi)} / {inr(run.totals?.pt)} / {inr(run.totals?.tds)}</span>} />
+              </div>
+              <Table
+                rows={lines}
+                cols={[
+                  { h: 'Employee', f: (l: any) => <>{l.snapshot.name} <span className="muted sm">{l.snapshot.code}</span>{l.warnings?.map((w: string) => <div className="sm" key={w} style={{ color: 'var(--warn)' }}>⚠ {w}</div>)}</> },
+                  { h: 'Paid / LOP', f: (l: any) => `${l.paidDays} / ${l.lopDays}`, num: true },
+                  { h: 'Gross', f: (l: any) => inr(l.grossPaise), num: true },
+                  { h: 'Reimb.', f: (l: any) => inr(l.reimbursementPaise), num: true },
+                  { h: 'Adj.', f: (l: any) => inr(l.earnings.adjustment || 0), num: true },
+                  { h: 'PF', f: (l: any) => inr(l.deductions.pf), num: true },
+                  { h: 'ESI', f: (l: any) => inr(l.deductions.esi), num: true },
+                  { h: 'PT', f: (l: any) => inr(l.deductions.pt), num: true },
+                  { h: 'TDS', f: (l: any) => inr(l.deductions.tds), num: true },
+                  { h: 'Net', f: (l: any) => <b>{inr(l.netPaise)}</b>, num: true },
+                  ...(run.status === 'Locked' ? [{ h: '', f: (l: any) => <Link className="btn sm" to={`/payroll/payslip/${l._id}`}>Payslip</Link> }] : []),
+                ]}
+                empty="No eligible employees in this period."
+              />
+              <div className="dlg-actions">
+                {run.status === 'Draft' && <>
+                  <button className="btn ghost" onClick={() => open('discard')}>Discard draft</button>
+                  <button className="btn primary" disabled={!windowOpen} title={!windowOpen ? 'Allowed only from the 30th to 2nd of the month' : undefined} onClick={() => open('lock')}>Review and lock</button>
+                </>}
+                {run.status === 'Locked' && <button className="btn" onClick={() => download(`/payroll/compliance/${run.period}/export/register`, `payroll-register-${run.period}.csv`)}>Download register (CSV)</button>}
+              </div>
+              {dlg === 'lock' && <Confirm title={`Lock payroll ${fmonth(run.period)}`} message="Locking publishes payslips, marks included reimbursements as paid, applies pending adjustments and makes this run permanent. It cannot be edited or recalculated afterwards." ok="Lock payroll" onClose={close} onConfirm={() => act(() => post(`/payroll/runs/${id}/lock`), 'Payroll locked')} />}
+              {dlg === 'discard' && <Confirm title="Discard draft" message="Removes this draft and releases reserved reimbursements." danger ok="Discard" onClose={close} onConfirm={async () => { await act(() => del(`/payroll/runs/${id}`), 'Draft discarded'); onClose(); }} />}
+            </>
+          );
+        }}
       </Async>
     </Modal>
   );
@@ -399,30 +413,60 @@ function Adjustments() {
 export function Payroll() {
   const me = useMe();
   const hr = me.user.role === 'hr';
-  const [tab, setTab] = useState<'runs' | 'adjustments' | 'rules' | 'mine'>(hr ? 'runs' : 'mine');
+  const [tab, setTab] = useState<'runs' | 'offcycle' | 'supplemental' | 'history' | 'adjustments' | 'rules' | 'mine'>(hr ? 'runs' : 'mine');
   const runs = useGet<any>(hr && tab === 'runs' ? '/payroll/runs' : null);
   const act = useAction();
   const [period, setPeriod] = useState(shiftMonth(thisMonth(), -1));
   const [view, setView] = useState<string | null>(null);
-  const tabs: ['runs' | 'adjustments' | 'rules' | 'mine', string][] = hr ? [['runs', 'Payroll runs'], ['adjustments', 'Adjustments'], ['rules', 'Statutory rules']] : [];
+  const tabs: ['runs' | 'offcycle' | 'supplemental' | 'history' | 'adjustments' | 'rules' | 'mine', string][] = hr
+    ? [
+        ['runs', 'Regular Payroll'],
+        ['offcycle', 'Off-cycle Payroll'],
+        ['supplemental', 'Supplemental Payroll'],
+        ['history', 'Payroll History'],
+        ['adjustments', 'Adjustments'],
+        ['rules', 'Statutory rules'],
+      ]
+    : [];
   if (me.employee) tabs.push(['mine', 'My payslips']);
   return (
     <>
       <PageHead title="Payroll" desc={hr ? '' : ''} />
       {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
-      {tab === 'runs' && hr && (
-        <>
-          <Card title="Calculate payroll">
-            <div className="row">
-              <label className="inline" htmlFor="period">Period <input id="period" type="month" value={period} max={thisMonth()} onChange={(e) => setPeriod(e.target.value)} /></label>
-              <button className="btn primary" onClick={async () => { const r: any = await act(() => post('/payroll/runs', { period }), 'Draft calculated'); setView(r._id); }}>Calculate draft</button>
-            </div>
-          </Card>
-          <Async q={runs}>
-            {(d) => <Table rows={d.items} empty="No payroll runs yet." cols={[{ h: 'Period', f: (r: any) => fmonth(r.period) }, { h: 'Status', f: (r: any) => <Pill>{r.status}</Pill> }, { h: 'Employees', f: (r: any) => r.totals?.employees ?? 0, num: true }, { h: 'Gross', f: (r: any) => inr(r.totals?.gross), num: true }, { h: 'Net', f: (r: any) => inr(r.totals?.net), num: true }, { h: '', f: (r: any) => <button className="btn sm" onClick={() => setView(r._id)}>Open</button> }]} />}
-          </Async>
-        </>
-      )}
+      {tab === 'runs' && hr && (() => {
+        const windowOpen = runs.data?.processingWindow?.open ?? isPayrollWindowOpenClient();
+        return (
+          <>
+            <Card title="Calculate payroll">
+              {!windowOpen && (
+                <div className="alert warn" style={{ marginBottom: 12 }}>
+                  <b>Payroll processing blocked</b>
+                  <span>
+                    Payroll processing is restricted exclusively to the <b>30th to 2nd</b> of the month (IST). Today is <b>{fdate(runs.data?.processingWindow?.today || todayIST())}</b>.
+                  </span>
+                </div>
+              )}
+              <div className="row">
+                <label className="inline" htmlFor="period">Period <input id="period" type="month" value={period} max={thisMonth()} onChange={(e) => setPeriod(e.target.value)} /></label>
+                <button
+                  className="btn primary"
+                  disabled={!windowOpen}
+                  title={!windowOpen ? 'Payroll processing is allowed only from the 30th to 2nd of the month' : undefined}
+                  onClick={async () => { const r: any = await act(() => post('/payroll/runs', { period }), 'Draft calculated'); setView(r._id); }}
+                >
+                  Calculate draft
+                </button>
+              </div>
+            </Card>
+            <Async q={runs}>
+              {(d) => <Table rows={d.items} empty="No payroll runs yet." cols={[{ h: 'Period', f: (r: any) => fmonth(r.period) }, { h: 'Status', f: (r: any) => <Pill>{r.status}</Pill> }, { h: 'Employees', f: (r: any) => r.totals?.employees ?? 0, num: true }, { h: 'Gross', f: (r: any) => inr(r.totals?.gross), num: true }, { h: 'Net', f: (r: any) => inr(r.totals?.net), num: true }, { h: '', f: (r: any) => <button className="btn sm" onClick={() => setView(r._id)}>Open</button> }]} />}
+            </Async>
+          </>
+        );
+      })()}
+      {tab === 'offcycle' && hr && <SpecialPayrollTab kind="Off-cycle" />}
+      {tab === 'supplemental' && hr && <SpecialPayrollTab kind="Supplemental" />}
+      {tab === 'history' && hr && <PayrollHistoryTab />}
       {tab === 'adjustments' && hr && <Adjustments />}
       {tab === 'rules' && hr && <Rules />}
       {tab === 'mine' && me.employee && <MyPayslips />}
